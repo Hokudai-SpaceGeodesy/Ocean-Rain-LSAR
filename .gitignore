@@ -30,3 +30,5 @@ venv/
 .DS_Store
 .vscode/
 .idea/
+#
+!data/LANDSEA.MSM_5K
