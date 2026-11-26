@@ -1,6 +1,6 @@
-<div id="bias-selector-953f0f15d95b">
+<div id="bias-selector-a0f7fe780e44" lang="en">
 <style>
-#bias-selector-953f0f15d95b {
+#bias-selector-a0f7fe780e44 {
   font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #172026;
   background: #f6f8fa;
@@ -9,13 +9,13 @@
   padding: 14px;
   max-width: 1120px;
 }
-#bias-selector-953f0f15d95b .layout {
+#bias-selector-a0f7fe780e44 .layout {
   display: grid;
   grid-template-columns: minmax(320px, 1fr) 300px;
   gap: 14px;
   align-items: start;
 }
-#bias-selector-953f0f15d95b canvas {
+#bias-selector-a0f7fe780e44 canvas {
   width: 100%;
   aspect-ratio: 295 / 331;
   display: block;
@@ -24,44 +24,44 @@
   border-radius: 6px;
   touch-action: none;
 }
-#bias-selector-953f0f15d95b h3 {
+#bias-selector-a0f7fe780e44 h3 {
   margin: 0 0 10px;
   font-size: 17px;
 }
-#bias-selector-953f0f15d95b .panel {
+#bias-selector-a0f7fe780e44 .panel {
   background: #fff;
   border: 1px solid #d8dee4;
   border-radius: 8px;
   padding: 12px;
 }
-#bias-selector-953f0f15d95b .hint {
+#bias-selector-a0f7fe780e44 .hint {
   color: #57606a;
   font-size: 13px;
   line-height: 1.45;
   margin: 8px 0 0;
 }
-#bias-selector-953f0f15d95b dl {
+#bias-selector-a0f7fe780e44 dl {
   display: grid;
   grid-template-columns: 110px 1fr;
   gap: 7px 10px;
   margin: 10px 0 0;
   font-size: 13px;
 }
-#bias-selector-953f0f15d95b dt {
+#bias-selector-a0f7fe780e44 dt {
   color: #57606a;
 }
-#bias-selector-953f0f15d95b dd {
+#bias-selector-a0f7fe780e44 dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
-#bias-selector-953f0f15d95b button {
+#bias-selector-a0f7fe780e44 button {
   border: 1px solid #8c959f;
   background: #f6f8fa;
   border-radius: 6px;
   padding: 7px 10px;
   cursor: pointer;
 }
-#bias-selector-953f0f15d95b textarea {
+#bias-selector-a0f7fe780e44 textarea {
   box-sizing: border-box;
   width: 100%;
   height: 76px;
@@ -70,20 +70,20 @@
   font-size: 12px;
 }
 @media (max-width: 760px) {
-  #bias-selector-953f0f15d95b .layout { grid-template-columns: 1fr; }
+  #bias-selector-a0f7fe780e44 .layout { grid-template-columns: 1fr; }
 }
 </style>
-<h3>補正領域セレクタ: 観測 / CP06 Eq.6モデル (transient sigma0, tau=60 s)</h3>
+<h3>Bias Region Selector: Observed / CP06 Eq.6 Model (transient sigma0, tau=60 s)</h3>
 <div class="layout">
   <div>
-    <canvas id="bias-selector-953f0f15d95b-map" width="295" height="331" aria-label="model sigma0 map"></canvas>
-    <p class="hint">図の中でクリック&ドラッグすると矩形領域を選べます。補正係数は、選択領域内の10x10 pixel平均グリッドで median(観測値 / モデル値) として計算します。</p>
+    <canvas id="bias-selector-a0f7fe780e44-map" width="295" height="331" aria-label="Modeled VV NRCS map"></canvas>
+    <p class="hint">Correction factor: median of observed-to-modeled ratios in the selected region (10 x 10 pixel averages).</p>
   </div>
   <div class="panel">
-    <button id="bias-selector-953f0f15d95b-clear" type="button">選択を解除</button>
-    <dl id="bias-selector-953f0f15d95b-stats"></dl>
-    <textarea id="bias-selector-953f0f15d95b-copy" readonly></textarea>
-    <p class="hint">表示背景はCP06 Eq.6モデルVVの10x10平均です。白線は観測データが存在する範囲です。</p>
+    <button id="bias-selector-a0f7fe780e44-clear" type="button">Clear selection</button>
+    <dl id="bias-selector-a0f7fe780e44-stats"></dl>
+    <textarea id="bias-selector-a0f7fe780e44-copy" readonly></textarea>
+    <p class="hint">Background: modeled VV (10 x 10 pixel averages). White outline: observation coverage.</p>
   </div>
 </div>
 <script>
@@ -374,10 +374,10 @@
     return lat0 + (lat1 - lat0) * i / (H - 1);
   }
 
-  const canvas = document.getElementById("bias-selector-953f0f15d95b-map");
+  const canvas = document.getElementById("bias-selector-a0f7fe780e44-map");
   const ctx = canvas.getContext("2d");
-  const stats = document.getElementById("bias-selector-953f0f15d95b-stats");
-  const copyText = document.getElementById("bias-selector-953f0f15d95b-copy");
+  const stats = document.getElementById("bias-selector-a0f7fe780e44-stats");
+  const copyText = document.getElementById("bias-selector-a0f7fe780e44-copy");
   let selection = null;
   let dragging = false;
   let anchor = null;
@@ -452,9 +452,9 @@
   function summarize(sel) {
     if (!sel) {
       stats.innerHTML = `
-        <dt>選択</dt><dd>なし</dd>
-        <dt>全有効点</dt><dd>VV ${initialCounts.vv.toLocaleString()} / HH ${initialCounts.hh.toLocaleString()}</dd>
-        <dt>表示範囲</dt><dd>log10(VV) ${displayMin.toFixed(3)} ... ${displayMax.toFixed(3)}</dd>`;
+        <dt>Selection</dt><dd>None</dd>
+        <dt>Total valid cells</dt><dd>VV ${initialCounts.vv.toLocaleString()} / HH ${initialCounts.hh.toLocaleString()}</dd>
+        <dt>Display range</dt><dd>log10(VV) ${displayMin.toFixed(3)} ... ${displayMax.toFixed(3)}</dd>`;
       copyText.value = "";
       return;
     }
@@ -515,17 +515,17 @@
     const latMin = Math.min(latA, latB), latMax = Math.max(latA, latB);
     const lonMin = Math.min(lonA, lonB), lonMax = Math.max(lonA, lonB);
     stats.innerHTML = `
-      <dt>格子範囲</dt><dd>row ${i0}-${i1}, col ${j0}-${j1}</dd>
-      <dt>緯度範囲</dt><dd>${latMin.toFixed(6)} ... ${latMax.toFixed(6)}</dd>
-      <dt>経度範囲</dt><dd>${lonMin.toFixed(6)} ... ${lonMax.toFixed(6)}</dd>
-      <dt>有効点数</dt><dd>VV ${vv.length.toLocaleString()} / HH ${hh.length.toLocaleString()}</dd>
-      <dt>VV係数</dt><dd>${fmt(vvMed)} (${fmt(dB(vvMed), 4)} dB)</dd>
-      <dt>HH係数</dt><dd>${fmt(hhMed)} (${fmt(dB(hhMed), 4)} dB)</dd>
-      <dt>VV一様値</dt><dd>${fmt(vvUniform)}</dd>
-      <dt>HH一様値</dt><dd>${fmt(hhUniform)}</dd>
-      <dt>入射角中央値</dt><dd>${fmt(incidenceMed)} deg</dd>
-      <dt>VV基準応答</dt><dd>${fmt(vvResponseMed)}</dd>
-      <dt>HH基準応答</dt><dd>${fmt(hhResponseMed)}</dd>`;
+      <dt>Grid bounds</dt><dd>row ${i0}-${i1}, col ${j0}-${j1}</dd>
+      <dt>Latitude range</dt><dd>${latMin.toFixed(6)} ... ${latMax.toFixed(6)}</dd>
+      <dt>Longitude range</dt><dd>${lonMin.toFixed(6)} ... ${lonMax.toFixed(6)}</dd>
+      <dt>Valid cells</dt><dd>VV ${vv.length.toLocaleString()} / HH ${hh.length.toLocaleString()}</dd>
+      <dt>VV factor</dt><dd>${fmt(vvMed)} (${fmt(dB(vvMed), 4)} dB)</dd>
+      <dt>HH factor</dt><dd>${fmt(hhMed)} (${fmt(dB(hhMed), 4)} dB)</dd>
+      <dt>VV uniform value</dt><dd>${fmt(vvUniform)}</dd>
+      <dt>HH uniform value</dt><dd>${fmt(hhUniform)}</dd>
+      <dt>Median incidence</dt><dd>${fmt(incidenceMed)} deg</dd>
+      <dt>VV ref. response</dt><dd>${fmt(vvResponseMed)}</dd>
+      <dt>HH ref. response</dt><dd>${fmt(hhResponseMed)}</dd>`;
     copyText.value =
       `lat_min=${latMin.toFixed(8)} lat_max=${latMax.toFixed(8)} ` +
       `lon_min=${lonMin.toFixed(8)} lon_max=${lonMax.toFixed(8)}\n` +
@@ -563,7 +563,7 @@
     summarize(selection);
     draw();
   });
-  document.getElementById("bias-selector-953f0f15d95b-clear").addEventListener("click", () => {
+  document.getElementById("bias-selector-a0f7fe780e44-clear").addEventListener("click", () => {
     selection = null;
     summarize(null);
     draw();
