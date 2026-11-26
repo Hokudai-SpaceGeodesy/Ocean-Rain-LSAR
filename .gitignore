@@ -1,7 +1,7 @@
 # Data and generated products
 data/*
 !data/README.md
-#outputs/*
+outputs/*
 #!outputs/README.md
 
 *.nc
@@ -32,3 +32,4 @@ venv/
 .idea/
 #
 !data/LANDSEA.MSM_5K
+!outputs/bias-region-selector.html

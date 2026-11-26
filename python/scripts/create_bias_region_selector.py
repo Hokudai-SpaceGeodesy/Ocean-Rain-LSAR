@@ -7,18 +7,19 @@ import argparse
 import base64
 import html
 from pathlib import Path
-
-SCRIPT_DIR = Path(__file__).resolve().parent  # python/scripts
-PYTHON_DIR = SCRIPT_DIR.parent               # python
-REPO_ROOT = PYTHON_DIR.parent                # Ocean-Rain-by-LSAR
-VIS_DIR = REPO_ROOT / "outputs" / "vis"
-
 from uuid import uuid4
 
 import numpy as np
 from scipy.io import loadmat
 
 from plot_observed_over_corrected_model_db_vv_hh import uniform_incidence_adjustment
+
+
+VIS_DIR = Path(
+    "/Users/furuya/.codex/visualizations/2026/07/11/"
+    "019f4ef4-3d37-7e71-917d-eaa4fe2020a4"
+)
+
 
 def block_mean(a: np.ndarray, block: int) -> np.ndarray:
     nr = a.shape[0] // block * block
@@ -347,14 +348,14 @@ def make_html(args: argparse.Namespace) -> str:
     else:
         bbox_i0 = bbox_i1 = bbox_j0 = bbox_j1 = -1
     tau_eff = float(np.asarray(model_get(model, "tau_eff_s")).item()) if model_has(model, "tau_eff_s") else 0.0
-    title = f"補正領域セレクタ: 観測 / {wind_label}モデル ({model_label}, tau={tau_eff:g} s)"
+    title = f"Bias Region Selector: Observed / {wind_label} Model ({model_label}, tau={tau_eff:g} s)"
     instance_id = f"bias-selector-{uuid4().hex[:12]}"
     canvas_id = f"{instance_id}-map"
     clear_id = f"{instance_id}-clear"
     stats_id = f"{instance_id}-stats"
     copy_id = f"{instance_id}-copy"
 
-    return f"""<div id="{instance_id}">
+    return f"""<div id="{instance_id}" lang="en">
 <style>
 #{instance_id} {{
   font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -432,14 +433,14 @@ def make_html(args: argparse.Namespace) -> str:
 <h3>{html.escape(title)}</h3>
 <div class="layout">
   <div>
-    <canvas id="{canvas_id}" width="{w}" height="{h}" aria-label="model sigma0 map"></canvas>
-    <p class="hint">図の中でクリック&ドラッグすると矩形領域を選べます。補正係数は、選択領域内の10x10 pixel平均グリッドで median(観測値 / モデル値) として計算します。</p>
+    <canvas id="{canvas_id}" width="{w}" height="{h}" aria-label="Modeled VV NRCS map"></canvas>
+    <p class="hint">Correction factor: median of observed-to-modeled ratios in the selected region ({block} x {block} pixel averages).</p>
   </div>
   <div class="panel">
-    <button id="{clear_id}" type="button">選択を解除</button>
+    <button id="{clear_id}" type="button">Clear selection</button>
     <dl id="{stats_id}"></dl>
     <textarea id="{copy_id}" readonly></textarea>
-    <p class="hint">表示背景は{html.escape(wind_label)}モデルVVの10x10平均です。白線は観測データが存在する範囲です。</p>
+    <p class="hint">Background: modeled VV ({block} x {block} pixel averages). White outline: observation coverage.</p>
   </div>
 </div>
 <script>
@@ -608,9 +609,9 @@ def make_html(args: argparse.Namespace) -> str:
   function summarize(sel) {{
     if (!sel) {{
       stats.innerHTML = `
-        <dt>選択</dt><dd>なし</dd>
-        <dt>全有効点</dt><dd>VV ${{initialCounts.vv.toLocaleString()}} / HH ${{initialCounts.hh.toLocaleString()}}</dd>
-        <dt>表示範囲</dt><dd>log10(VV) ${{displayMin.toFixed(3)}} ... ${{displayMax.toFixed(3)}}</dd>`;
+        <dt>Selection</dt><dd>None</dd>
+        <dt>Total valid cells</dt><dd>VV ${{initialCounts.vv.toLocaleString()}} / HH ${{initialCounts.hh.toLocaleString()}}</dd>
+        <dt>Display range</dt><dd>log10(VV) ${{displayMin.toFixed(3)}} ... ${{displayMax.toFixed(3)}}</dd>`;
       copyText.value = "";
       return;
     }}
@@ -671,17 +672,17 @@ def make_html(args: argparse.Namespace) -> str:
     const latMin = Math.min(latA, latB), latMax = Math.max(latA, latB);
     const lonMin = Math.min(lonA, lonB), lonMax = Math.max(lonA, lonB);
     stats.innerHTML = `
-      <dt>格子範囲</dt><dd>row ${{i0}}-${{i1}}, col ${{j0}}-${{j1}}</dd>
-      <dt>緯度範囲</dt><dd>${{latMin.toFixed(6)}} ... ${{latMax.toFixed(6)}}</dd>
-      <dt>経度範囲</dt><dd>${{lonMin.toFixed(6)}} ... ${{lonMax.toFixed(6)}}</dd>
-      <dt>有効点数</dt><dd>VV ${{vv.length.toLocaleString()}} / HH ${{hh.length.toLocaleString()}}</dd>
-      <dt>VV係数</dt><dd>${{fmt(vvMed)}} (${{fmt(dB(vvMed), 4)}} dB)</dd>
-      <dt>HH係数</dt><dd>${{fmt(hhMed)}} (${{fmt(dB(hhMed), 4)}} dB)</dd>
-      <dt>VV一様値</dt><dd>${{fmt(vvUniform)}}</dd>
-      <dt>HH一様値</dt><dd>${{fmt(hhUniform)}}</dd>
-      <dt>入射角中央値</dt><dd>${{fmt(incidenceMed)}} deg</dd>
-      <dt>VV基準応答</dt><dd>${{fmt(vvResponseMed)}}</dd>
-      <dt>HH基準応答</dt><dd>${{fmt(hhResponseMed)}}</dd>`;
+      <dt>Grid bounds</dt><dd>row ${{i0}}-${{i1}}, col ${{j0}}-${{j1}}</dd>
+      <dt>Latitude range</dt><dd>${{latMin.toFixed(6)}} ... ${{latMax.toFixed(6)}}</dd>
+      <dt>Longitude range</dt><dd>${{lonMin.toFixed(6)}} ... ${{lonMax.toFixed(6)}}</dd>
+      <dt>Valid cells</dt><dd>VV ${{vv.length.toLocaleString()}} / HH ${{hh.length.toLocaleString()}}</dd>
+      <dt>VV factor</dt><dd>${{fmt(vvMed)}} (${{fmt(dB(vvMed), 4)}} dB)</dd>
+      <dt>HH factor</dt><dd>${{fmt(hhMed)}} (${{fmt(dB(hhMed), 4)}} dB)</dd>
+      <dt>VV uniform value</dt><dd>${{fmt(vvUniform)}}</dd>
+      <dt>HH uniform value</dt><dd>${{fmt(hhUniform)}}</dd>
+      <dt>Median incidence</dt><dd>${{fmt(incidenceMed)}} deg</dd>
+      <dt>VV ref. response</dt><dd>${{fmt(vvResponseMed)}}</dd>
+      <dt>HH ref. response</dt><dd>${{fmt(hhResponseMed)}}</dd>`;
     copyText.value =
       `lat_min=${{latMin.toFixed(8)}} lat_max=${{latMax.toFixed(8)}} ` +
       `lon_min=${{lonMin.toFixed(8)}} lon_max=${{lonMax.toFixed(8)}}\\n` +

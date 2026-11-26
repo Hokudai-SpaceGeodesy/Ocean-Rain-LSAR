@@ -11,13 +11,6 @@ function create_bias_region_selector(varargin)
 %   create_bias_region_selector();
 %   create_bias_region_selector('model_kind', 'transient');
 
-script_dir = fileparts(mfilename('fullpath'));  % matlab/scripts
-matlab_dir = fileparts(script_dir);
-repo_root = fileparts(matlab_dir);
-
-default_model_dir = fullfile(matlab_dir, 'src');
-default_vis_dir = fullfile(repo_root, 'outputs', 'vis');
-
 p = inputParser;
 addParameter(p, 'comparison_npz', ...
     'outputs/observed_block10_model_cp06_native_vv_hh_linear_outline.npz');
@@ -35,7 +28,8 @@ addParameter(p, 'save_comparison_mat', '');
 addParameter(p, 'input_format', 'raw_mat');
 addParameter(p, 'model_kind', 'auto');
 addParameter(p, 'wind_input', 'auto');
-addParameter(p, 'out', fullfile(default_vis_dir, 'bias-region-selector.html'));
+addParameter(p, 'out', ['/Users/furuya/.codex/visualizations/2026/07/11/', ...
+    '019f4ef4-3d37-7e71-917d-eaa4fe2020a4/bias-region-selector.html']);
 parse(p, varargin{:});
 args = p.Results;
 
@@ -149,11 +143,11 @@ else
 end
 
 wind_label = wind_input_label(wind_input);
-title_text = sprintf('補正領域セレクタ: 観測 / %sモデル (%s, tau=%g s)', ...
+title_text = sprintf('Bias Region Selector: Observed / %s Model (%s, tau=%g s)', ...
     wind_label, model_label, tau_eff);
 
 html = build_html( ...
-    title_text, wind_label, size(vv_code, 2), size(vv_code, 1), lon, lat, ...
+    title_text, block, size(vv_code, 2), size(vv_code, 1), lon, lat, ...
     vv_min, vv_max, hh_min, hh_max, ...
     vv_obs_min, vv_obs_max, vv_model_min, vv_model_max, ...
     hh_obs_min, hh_obs_max, hh_model_min, hh_model_max, ...
@@ -548,13 +542,13 @@ text = strrep(text, '<', '&lt;');
 text = strrep(text, '>', '&gt;');
 end
 
-function html = build_html(title_text, wind_label, w, h, lon, lat, vv_min, vv_max, hh_min, hh_max, ...
+function html = build_html(title_text, block, w, h, lon, lat, vv_min, vv_max, hh_min, hh_max, ...
     vv_obs_min, vv_obs_max, vv_model_min, vv_model_max, ...
     hh_obs_min, hh_obs_max, hh_model_min, hh_model_max, ...
     display_min, display_max, vv_n, hh_n, vv_b64, hh_b64, ...
     vv_obs_b64, vv_model_b64, hh_obs_b64, hh_model_b64, display_b64, mask_b64, obs_box)
 lines = [
-"<div id=""bias-selector-root"">"
+"<div id=""bias-selector-root"" lang=""en"">"
 "<style>"
 "#bias-selector-root{font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,""Segoe UI"",sans-serif;color:#172026;background:#f6f8fa;border:1px solid #d8dee4;border-radius:8px;padding:14px;max-width:1120px;}"
 "#bias-selector-root .layout{display:grid;grid-template-columns:minmax(320px,1fr) 300px;gap:14px;align-items:start;}"
@@ -570,12 +564,12 @@ lines = [
 "</style>"
 "<h3>@@TITLE@@</h3>"
 "<div class=""layout""><div>"
-"<canvas id=""bias-map"" width=""@@W@@"" height=""@@H@@"" aria-label=""model sigma0 map""></canvas>"
-"<p class=""hint"">図の中でクリック&ドラッグすると矩形領域を選べます。補正係数は、選択領域内の10x10 pixel平均グリッドで median(観測値 / モデル値) として計算します。</p>"
+"<canvas id=""bias-map"" width=""@@W@@"" height=""@@H@@"" aria-label=""Modeled VV NRCS map""></canvas>"
+"<p class=""hint"">Correction factor: median of observed-to-modeled ratios in the selected region (@@BLOCK@@ x @@BLOCK@@ pixel averages).</p>"
 "</div><div class=""panel"">"
-"<button id=""clear-selection"" type=""button"">選択を解除</button>"
+"<button id=""clear-selection"" type=""button"">Clear selection</button>"
 "<dl id=""stats""></dl><textarea id=""copy-text"" readonly></textarea>"
-"<p class=""hint"">表示背景は@@WINDLABEL@@モデルVVの10x10平均です。白線は観測データが存在する範囲です。</p>"
+"<p class=""hint"">Background: modeled VV (@@BLOCK@@ x @@BLOCK@@ pixel averages). White outline: observation coverage.</p>"
 "</div></div>"
 "<script>"
 "(()=>{"
@@ -600,7 +594,7 @@ lines = [
 "bctx.putImageData(image,0,0);bctx.save();bctx.fillStyle=""rgba(255,255,255,0.96)"";for(let i=1;i<H-1;i++){for(let j=1;j<W-1;j++){const idx=i*W+j;if(!maskAt(idx))continue;if(!maskAt(idx-1)||!maskAt(idx+1)||!maskAt(idx-W)||!maskAt(idx+W)){for(const off of [0,1,-1,W,-W]){const pidx=idx+off;if(pidx>=0&&pidx<W*H)bctx.fillRect(pidx%W,Math.floor(pidx/W),1,1);}}}}if(obsBox.i0>=0){bctx.strokeStyle=""rgba(0,0,0,0.9)"";bctx.lineWidth=3;bctx.strokeRect(obsBox.j0+0.5,obsBox.i0+0.5,obsBox.j1-obsBox.j0,obsBox.i1-obsBox.i0);bctx.strokeStyle=""rgba(255,255,255,1)"";bctx.lineWidth=1;bctx.strokeRect(obsBox.j0+0.5,obsBox.i0+0.5,obsBox.j1-obsBox.j0,obsBox.i1-obsBox.i0);}bctx.restore();"
 "function draw(){ctx.clearRect(0,0,W,H);ctx.drawImage(base,0,0);if(selection){const x=Math.min(selection.x0,selection.x1),y=Math.min(selection.y0,selection.y1),ww=Math.abs(selection.x1-selection.x0),hh=Math.abs(selection.y1-selection.y0);ctx.save();ctx.fillStyle=""rgba(255,255,255,0.13)"";ctx.strokeStyle=""rgba(0,0,0,0.85)"";ctx.lineWidth=3;ctx.fillRect(x,y,ww,hh);ctx.strokeRect(x+0.5,y+0.5,ww,hh);ctx.strokeStyle=""rgba(255,255,255,0.98)"";ctx.lineWidth=1;ctx.strokeRect(x+0.5,y+0.5,ww,hh);ctx.restore();}}"
 "function canvasPoint(ev){const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(W-1,(ev.clientX-r.left)/r.width*W)),y:Math.max(0,Math.min(H-1,(ev.clientY-r.top)/r.height*H))};}"
-"function summarize(sel){if(!sel){stats.innerHTML=`<dt>選択</dt><dd>なし</dd><dt>全有効点</dt><dd>VV ${initialCounts.vv.toLocaleString()} / HH ${initialCounts.hh.toLocaleString()}</dd><dt>表示範囲</dt><dd>log10(VV) ${displayMin.toFixed(3)} ... ${displayMax.toFixed(3)}</dd>`;copyText.value="""";return;}let j0=Math.floor(Math.min(sel.x0,sel.x1)),j1=Math.ceil(Math.max(sel.x0,sel.x1)),i0=Math.floor(Math.min(sel.y0,sel.y1)),i1=Math.ceil(Math.max(sel.y0,sel.y1));j0=Math.max(0,Math.min(W-1,j0));j1=Math.max(0,Math.min(W-1,j1));i0=Math.max(0,Math.min(H-1,i0));i1=Math.max(0,Math.min(H-1,i1));const vv=[],hh=[],vvObsVals=[],vvModelVals=[],hhObsVals=[],hhModelVals=[],vvRatio=valueArray(""vv""),hhRatio=valueArray(""hh""),vvObs=valueArray(""vvObs""),vvModel=valueArray(""vvModel""),hhObs=valueArray(""hhObs""),hhModel=valueArray(""hhModel"");for(let i=i0;i<=i1;i++){for(let j=j0;j<=j1;j++){const idx=i*W+j,fv=decodeFactor(vvRatio[idx],vvMin,vvMax),fh=decodeFactor(hhRatio[idx],hhMin,hhMax);if(Number.isFinite(fv))vv.push(fv);if(Number.isFinite(fh))hh.push(fh);const ovv=decodeFactor(vvObs[idx],vvObsMin,vvObsMax),mvv=decodeFactor(vvModel[idx],vvModelMin,vvModelMax),ohh=decodeFactor(hhObs[idx],hhObsMin,hhObsMax),mhh=decodeFactor(hhModel[idx],hhModelMin,hhModelMax);if(Number.isFinite(ovv))vvObsVals.push(ovv);if(Number.isFinite(mvv))vvModelVals.push(mvv);if(Number.isFinite(ohh))hhObsVals.push(ohh);if(Number.isFinite(mhh))hhModelVals.push(mhh);}}const vvMed=median(vv),hhMed=median(hh),vvObsMed=median(vvObsVals),vvModelMed=median(vvModelVals),hhObsMed=median(hhObsVals),hhModelMed=median(hhModelVals),vvUniform=vvModelMed*vvMed,hhUniform=hhModelMed*hhMed,latA=gridLat(i0),latB=gridLat(i1),lonA=gridLon(j0),lonB=gridLon(j1),latMin=Math.min(latA,latB),latMax=Math.max(latA,latB),lonMin=Math.min(lonA,lonB),lonMax=Math.max(lonA,lonB);stats.innerHTML=`<dt>格子範囲</dt><dd>row ${i0}-${i1}, col ${j0}-${j1}</dd><dt>緯度範囲</dt><dd>${latMin.toFixed(6)} ... ${latMax.toFixed(6)}</dd><dt>経度範囲</dt><dd>${lonMin.toFixed(6)} ... ${lonMax.toFixed(6)}</dd><dt>有効点数</dt><dd>VV ${vv.length.toLocaleString()} / HH ${hh.length.toLocaleString()}</dd><dt>VV係数</dt><dd>${fmt(vvMed)} (${fmt(dB(vvMed),4)} dB)</dd><dt>HH係数</dt><dd>${fmt(hhMed)} (${fmt(dB(hhMed),4)} dB)</dd><dt>VV一様値</dt><dd>${fmt(vvUniform)}</dd><dt>HH一様値</dt><dd>${fmt(hhUniform)}</dd>`;copyText.value=`lat_min=${latMin.toFixed(8)} lat_max=${latMax.toFixed(8)} lon_min=${lonMin.toFixed(8)} lon_max=${lonMax.toFixed(8)}\n# 1) spatially varying multiplicative correction: model_corrected = model * factor\nvv_factor=${fmt(vvMed,8)} vv_offset_db=${fmt(dB(vvMed),8)}\nhh_factor=${fmt(hhMed,8)} hh_offset_db=${fmt(dB(hhMed),8)}\n# 2) spatially uniform corrected model: model_uniform = median(model) * factor\nvv_model_median=${fmt(vvModelMed,8)} vv_observed_median=${fmt(vvObsMed,8)} vv_uniform_sigma0=${fmt(vvUniform,8)}\nhh_model_median=${fmt(hhModelMed,8)} hh_observed_median=${fmt(hhObsMed,8)} hh_uniform_sigma0=${fmt(hhUniform,8)}\nvv_count=${vv.length} hh_count=${hh.length}`;}"
+"function summarize(sel){if(!sel){stats.innerHTML=`<dt>Selection</dt><dd>None</dd><dt>Total valid cells</dt><dd>VV ${initialCounts.vv.toLocaleString()} / HH ${initialCounts.hh.toLocaleString()}</dd><dt>Display range</dt><dd>log10(VV) ${displayMin.toFixed(3)} ... ${displayMax.toFixed(3)}</dd>`;copyText.value="""";return;}let j0=Math.floor(Math.min(sel.x0,sel.x1)),j1=Math.ceil(Math.max(sel.x0,sel.x1)),i0=Math.floor(Math.min(sel.y0,sel.y1)),i1=Math.ceil(Math.max(sel.y0,sel.y1));j0=Math.max(0,Math.min(W-1,j0));j1=Math.max(0,Math.min(W-1,j1));i0=Math.max(0,Math.min(H-1,i0));i1=Math.max(0,Math.min(H-1,i1));const vv=[],hh=[],vvObsVals=[],vvModelVals=[],hhObsVals=[],hhModelVals=[],vvRatio=valueArray(""vv""),hhRatio=valueArray(""hh""),vvObs=valueArray(""vvObs""),vvModel=valueArray(""vvModel""),hhObs=valueArray(""hhObs""),hhModel=valueArray(""hhModel"");for(let i=i0;i<=i1;i++){for(let j=j0;j<=j1;j++){const idx=i*W+j,fv=decodeFactor(vvRatio[idx],vvMin,vvMax),fh=decodeFactor(hhRatio[idx],hhMin,hhMax);if(Number.isFinite(fv))vv.push(fv);if(Number.isFinite(fh))hh.push(fh);const ovv=decodeFactor(vvObs[idx],vvObsMin,vvObsMax),mvv=decodeFactor(vvModel[idx],vvModelMin,vvModelMax),ohh=decodeFactor(hhObs[idx],hhObsMin,hhObsMax),mhh=decodeFactor(hhModel[idx],hhModelMin,hhModelMax);if(Number.isFinite(ovv))vvObsVals.push(ovv);if(Number.isFinite(mvv))vvModelVals.push(mvv);if(Number.isFinite(ohh))hhObsVals.push(ohh);if(Number.isFinite(mhh))hhModelVals.push(mhh);}}const vvMed=median(vv),hhMed=median(hh),vvObsMed=median(vvObsVals),vvModelMed=median(vvModelVals),hhObsMed=median(hhObsVals),hhModelMed=median(hhModelVals),vvUniform=vvModelMed*vvMed,hhUniform=hhModelMed*hhMed,latA=gridLat(i0),latB=gridLat(i1),lonA=gridLon(j0),lonB=gridLon(j1),latMin=Math.min(latA,latB),latMax=Math.max(latA,latB),lonMin=Math.min(lonA,lonB),lonMax=Math.max(lonA,lonB);stats.innerHTML=`<dt>Grid bounds</dt><dd>row ${i0}-${i1}, col ${j0}-${j1}</dd><dt>Latitude range</dt><dd>${latMin.toFixed(6)} ... ${latMax.toFixed(6)}</dd><dt>Longitude range</dt><dd>${lonMin.toFixed(6)} ... ${lonMax.toFixed(6)}</dd><dt>Valid cells</dt><dd>VV ${vv.length.toLocaleString()} / HH ${hh.length.toLocaleString()}</dd><dt>VV factor</dt><dd>${fmt(vvMed)} (${fmt(dB(vvMed),4)} dB)</dd><dt>HH factor</dt><dd>${fmt(hhMed)} (${fmt(dB(hhMed),4)} dB)</dd><dt>VV uniform value</dt><dd>${fmt(vvUniform)}</dd><dt>HH uniform value</dt><dd>${fmt(hhUniform)}</dd>`;copyText.value=`lat_min=${latMin.toFixed(8)} lat_max=${latMax.toFixed(8)} lon_min=${lonMin.toFixed(8)} lon_max=${lonMax.toFixed(8)}\n# 1) spatially varying multiplicative correction: model_corrected = model * factor\nvv_factor=${fmt(vvMed,8)} vv_offset_db=${fmt(dB(vvMed),8)}\nhh_factor=${fmt(hhMed,8)} hh_offset_db=${fmt(dB(hhMed),8)}\n# 2) spatially uniform corrected model: model_uniform = median(model) * factor\nvv_model_median=${fmt(vvModelMed,8)} vv_observed_median=${fmt(vvObsMed,8)} vv_uniform_sigma0=${fmt(vvUniform,8)}\nhh_model_median=${fmt(hhModelMed,8)} hh_observed_median=${fmt(hhObsMed,8)} hh_uniform_sigma0=${fmt(hhUniform,8)}\nvv_count=${vv.length} hh_count=${hh.length}`;}"
 "canvas.addEventListener(""pointerdown"",ev=>{canvas.setPointerCapture(ev.pointerId);const p=canvasPoint(ev);dragging=true;anchor=p;selection={x0:p.x,y0:p.y,x1:p.x,y1:p.y};summarize(selection);draw();});"
 "canvas.addEventListener(""pointermove"",ev=>{if(!dragging)return;const p=canvasPoint(ev);selection={x0:anchor.x,y0:anchor.y,x1:p.x,y1:p.y};summarize(selection);draw();});"
 "canvas.addEventListener(""pointerup"",ev=>{dragging=false;const p=canvasPoint(ev);selection={x0:anchor.x,y0:anchor.y,x1:p.x,y1:p.y};summarize(selection);draw();});"
@@ -614,7 +608,7 @@ repl = {
     '@@W@@', sprintf('%d', w);
     '@@H@@', sprintf('%d', h);
     '@@TITLE@@', html_escape(title_text);
-    '@@WINDLABEL@@', html_escape(wind_label);
+    '@@BLOCK@@', sprintf('%d', block);
     '@@LON0@@', sprintf('%.15g', lon(1));
     '@@LON1@@', sprintf('%.15g', lon(end));
     '@@LAT0@@', sprintf('%.15g', lat(1));
