@@ -1,0 +1,32 @@
+# Data and generated products
+data/*
+!data/README.md
+#outputs/*
+#!outputs/README.md
+
+*.nc
+*.nc4
+*.h5
+*.hdf5
+*.grib
+*.grb
+*.eqa
+*.npz
+*.npy
+*.tif
+*.tiff
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# OS/editor
+.DS_Store
+.vscode/
+.idea/
