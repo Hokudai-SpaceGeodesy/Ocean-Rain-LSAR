@@ -7,19 +7,19 @@ import argparse
 import base64
 import html
 from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent  # python/scripts
+PYTHON_DIR = SCRIPT_DIR.parent               # python
+REPO_ROOT = PYTHON_DIR.parent                # Ocean-Rain-by-LSAR
+
+DEFAULT_VIS_DIR = REPO_ROOT / "outputs" / "vis"
+
 from uuid import uuid4
 
 import numpy as np
 from scipy.io import loadmat
 
 from plot_observed_over_corrected_model_db_vv_hh import uniform_incidence_adjustment
-
-
-VIS_DIR = Path(
-    "/Users/furuya/.codex/visualizations/2026/07/11/"
-    "019f4ef4-3d37-7e71-917d-eaa4fe2020a4"
-)
-
 
 def block_mean(a: np.ndarray, block: int) -> np.ndarray:
     nr = a.shape[0] // block * block
