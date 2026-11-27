@@ -13,23 +13,29 @@ Core codes and scripts are stored under src and scripts, respectively.
 0. Put SAR multi-look intensity and JMA MSM wind data under data directory
         
 ↓
+
 1. Open jupyter notebook. 
         
 ↓
+
 2. Recomputation and interpolation of NRCS with input JMA MSM wind data
         
 ↓
+
 3. Setting bias-correction region 
         
 ↓
+
 4. Computing the ratio (Observed NRCS)/(Corrected uniform NRCS)
         
 ↓
+
 5. Estimating Rain-rate
 
 ## ALOS-2/PALSAR-2 Multi-look Intensity data 
 
-Available from Figshare under CC BY 4.0 as Furuya and Ando (2026)
+Available from Figshare under CC BY 4.0
+
 https://doi.org/10.6084/m9.figshare.35112235
 
 ## License
