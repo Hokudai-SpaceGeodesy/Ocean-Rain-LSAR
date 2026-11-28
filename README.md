@@ -21,16 +21,23 @@ Core codes and scripts are stored under src and scripts, respectively.
 2. Recomputation and interpolation of NRCS with input JMA MSM wind data
         
 	↓ recompute_and_interpolate_nrcs_from_netcdf.py
+
 		(Purpose) NRCS recomputation and interpolation
+
 		(Inputs) Wind velocity data in NetCDF and other parameters; see notebooks.
+
 		(Output) Interpolated NRCS
+
 	  plot_observed_block30_model_native_vv_hh.py generates a figure showing observed, equilibrium model, transient (integrated) model. 
    
 4. Setting bias-correction region 
         
 	↓ create_bias_region_selector.py
-		(Purpose) Set up a bias-correction region and deriving correction factor
+
+		(Purpose) Set up a "manual" bias-correction region and derive the correction factor
+
 		(Inputs) NRCS and others; see notebooks.
+
 		(Output) Correction factor and uniform NRCS model
 
 6. Computing the ratio (Observed NRCS)/(Corrected uniform NRCS)
