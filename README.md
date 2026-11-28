@@ -44,7 +44,14 @@ Core codes and scripts are stored under src and scripts, respectively.
         
 	↓ plot_observed_over_corrected_model_db_vv_hh.py
 
-7. Estimating Rain-rate
+		(Purpose) Visualize the ratio, Obs/Model, in decibels
+
+		(Inputs) Observed MLI and Model data. See notebooks for other parameters.
+
+		(Output) Reduced intensities in decibels for VV and HH
+
+
+8. Estimating Rain-rate
 
 	estimate_rr_from_observed_over_model_db.py
 
