@@ -16,21 +16,28 @@ Core codes and scripts are stored under src and scripts, respectively.
 
 1. Open jupyter notebook. 
         
-	↓ For tutorial purpose, we have pushed "20170818_OffAichi.ipynb"
+	↓ For tutorial purposes, we put three notebook files: "20170818_OffAichi.ipynb", "20210907_WestKyushu.ipynb", and "20250710_Wakayama.ipynb".
 
 2. Recomputation and interpolation of NRCS with input JMA MSM wind data
         
 	↓ recompute_and_interpolate_nrcs_from_netcdf.py
-
-3. Setting bias-correction region 
+		(Purpose) NRCS recomputation and interpolation
+		(Inputs) Wind velocity data in NetCDF and other parameters; see notebooks.
+		(Output) Interpolated NRCS
+	  plot_observed_block30_model_native_vv_hh.py generates a figure showing observed, equilibrium model, transient (integrated) model. 
+   
+4. Setting bias-correction region 
         
 	↓ create_bias_region_selector.py
+		(Purpose) Set up a bias-correction region and deriving correction factor
+		(Inputs) NRCS and others; see notebooks.
+		(Output) Correction factor and uniform NRCS model
 
-4. Computing the ratio (Observed NRCS)/(Corrected uniform NRCS)
+6. Computing the ratio (Observed NRCS)/(Corrected uniform NRCS)
         
 	↓ plot_observed_over_corrected_model_db_vv_hh.py
 
-5. Estimating Rain-rate
+7. Estimating Rain-rate
 
 	estimate_rr_from_observed_over_model_db.py
 
