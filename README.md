@@ -16,23 +16,23 @@ Core codes and scripts are stored under src and scripts, respectively.
 
 1. Open jupyter notebook. 
         
-	↓
+	↓ For tutorial purpose, we have pushed "20170818_OffAichi.ipynb"
 
 2. Recomputation and interpolation of NRCS with input JMA MSM wind data
         
-	↓
+	↓ recompute_and_interpolate_nrcs_from_netcdf.py
 
 3. Setting bias-correction region 
         
-	↓
+	↓ create_bias_region_selector.py
 
 4. Computing the ratio (Observed NRCS)/(Corrected uniform NRCS)
         
-	↓
+	↓ plot_observed_over_corrected_model_db_vv_hh.py
 
 5. Estimating Rain-rate
 
-	Final RR estimates are
+	estimate_rr_from_observed_over_model_db.py
 
 ## ALOS-2/PALSAR-2 Multi-look Intensity data 
 
