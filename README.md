@@ -55,6 +55,12 @@ Core codes and scripts are stored under src and scripts, respectively.
 
 	estimate_rr_from_observed_over_model_db.py
 
+		(Purpose) Estimate rain-rate (rain intensity) in mm/hr
+
+		(Inputs) The ratio, Obs/Model. See notebooks for other parameters.
+
+		(Output) Rain-rate in mm/hr
+
 ## ALOS-2/PALSAR-2 Multi-look Intensity data 
 
 Available from Figshare under CC BY 4.0
