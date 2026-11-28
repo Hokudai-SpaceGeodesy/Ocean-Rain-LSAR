@@ -1,4 +1,4 @@
-# Ocean-Rain-by-LSAR
+# Ocean-Rain-LSAR
 
 ## Purposes of the study and codes:
 
