@@ -10,15 +10,15 @@ Core codes and scripts are stored under src and scripts, respectively.
 
 ## Overall workflow:
 
-0. Put SAR multi-look intensity and JMA MSM wind data under data directory
+	0. Put SAR multi-look intensity and JMA MSM wind data under data directory
         
 	↓ Please read data/README.md
 
-1. Open jupyter notebook. 
+	1. Open jupyter notebook. 
         
 	↓ For tutorial purposes, we put three notebook files: "20170818_OffAichi.ipynb", "20210907_WestKyushu.ipynb", and "20250710_Wakayama.ipynb".
 
-2. Recomputation and interpolation of NRCS with input JMA MSM wind data
+	2. Recomputation and interpolation of NRCS with input JMA MSM wind data
         
 	↓ recompute_and_interpolate_nrcs_from_netcdf.py
 
@@ -30,7 +30,7 @@ Core codes and scripts are stored under src and scripts, respectively.
 
 	  plot_observed_block30_model_native_vv_hh.py generates a figure showing observed, equilibrium model, transient (integrated) model. 
    
-4. Setting bias-correction region 
+	3. Setting bias-correction region 
         
 	↓ create_bias_region_selector.py
 
@@ -40,7 +40,7 @@ Core codes and scripts are stored under src and scripts, respectively.
 
 		(Output) Correction factor and uniform NRCS model
 
-6. Computing the ratio (Observed NRCS)/(Corrected uniform NRCS)
+	4. Computing the ratio (Observed NRCS)/(Corrected uniform NRCS)
         
 	↓ plot_observed_over_corrected_model_db_vv_hh.py
 
@@ -51,7 +51,7 @@ Core codes and scripts are stored under src and scripts, respectively.
 		(Output) Reduced intensities in decibels for VV and HH
 
 
-8. Estimating Rain-rate
+	5. Estimating Rain-rate
 
 	estimate_rr_from_observed_over_model_db.py
 
