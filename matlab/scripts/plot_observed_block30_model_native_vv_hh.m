@@ -4,6 +4,8 @@ function result = plot_observed_block30_model_native_vv_hh(varargin)
 % MATLAB counterpart of plot_observed_block30_model_native_vv_hh.py.
 % Observed VV/HH sigma0 binary files are block-averaged, while modeled
 % VV/HH sigma0 are shown on the native high-resolution grid.
+% Supply obs_hh only for HH, obs_vv only for VV, or both for dual polarization.
+% GMF MAT files provide equilibrium/baseline sigma0.
 
 script_dir = fileparts(mfilename('fullpath'));  % matlab/scripts
 matlab_dir = fileparts(script_dir);
@@ -12,8 +14,8 @@ repo_root = fileparts(matlab_dir);
 default_vis_dir = fullfile(repo_root, 'outputs', 'vis');
 
 p = inputParser;
-addParameter(p, 'obs_hh', '210907_HH.mli.eqa');
-addParameter(p, 'obs_vv', '210907_VV.mli.eqa');
+addParameter(p, 'obs_hh', '');
+addParameter(p, 'obs_vv', '');
 addParameter(p, 'model_mat', 'outputs/nrcs_hires_kyushu210907_cp06_inc365_tau25_twosided.mat');
 addParameter(p, 'endian', 'big');
 addParameter(p, 'block', 30);
@@ -24,31 +26,54 @@ addParameter(p, 'vis_dir', default_vis_dir);
 addParameter(p, 'html_name', 'observed-block30-model-native-vv-hh-linear-matlab.html');
 parse(p, varargin{:});
 args = p.Results;
+if all(ismember({'obs_vv', 'obs_hh'}, p.UsingDefaults))
+    args.obs_vv = '210907_VV.mli.eqa';
+    args.obs_hh = '210907_HH.mli.eqa';
+end
+active = [strlength(string(args.obs_vv)) > 0, strlength(string(args.obs_hh)) > 0];
+assert(any(active), 'Supply at least one observation raster (obs_vv or obs_hh).');
 
 model = load_result_struct(args.model_mat);
 model_lat = double(model.lat(:));
 model_lon = double(model.lon(:));
 shape = [numel(model_lat), numel(model_lon)];
 block = double(args.block);
-if block < 1 || fix(block) ~= block
+if ~isscalar(block) || ~isfinite(block) || block < 1 || fix(block) ~= block
     error('block must be a positive integer');
 end
+assert(all(shape >= block), 'block must fit within both dimensions of the observed grid.');
 
-obs_hh = positive_sigma0(read_float32_grid(char(args.obs_hh), shape, args.endian));
-obs_vv = positive_sigma0(read_float32_grid(char(args.obs_vv), shape, args.endian));
-[vv_key, hh_key, model_label] = choose_model_fields(model, args.model_kind);
-model_hh = positive_sigma0(single(model.(hh_key)));
-model_vv = positive_sigma0(single(model.(vv_key)));
+obs_paths = {args.obs_vv, args.obs_hh};
+[keys, model_kind] = choose_model_fields(model, args.model_kind, active);
 wind_label = model_wind_label(model);
+model_label = sprintf('%s %s sigma0', wind_label, model_kind);
+if strcmp(wind_label, 'gmf_msm') && strcmp(model_kind, 'equilibrium')
+    model_label = 'GMF baseline NRCS';
+end
 
-[obs_hh_mean, obs_hh_count] = block_nanmean(obs_hh, block);
-[obs_vv_mean, obs_vv_count] = block_nanmean(obs_vv, block);
 obs_lat = block_coords(model_lat, block);
 obs_lon = block_coords(model_lon, block);
-observed_domain_mask = isfinite(obs_vv_mean) & isfinite(obs_hh_mean);
-
-vv_lim = combined_limits(obs_vv_mean, model_vv, [2, 98]);
-hh_lim = combined_limits(obs_hh_mean, model_hh, [2, 98]);
+obs_shape = [numel(obs_lat), numel(obs_lon)];
+obs_means = {nan(obs_shape, 'single'), nan(obs_shape, 'single')};
+obs_counts = {zeros(obs_shape, 'single'), zeros(obs_shape, 'single')};
+model_fields = {[], []};
+valid_fractions = [0, 0];
+limits = {[0, 1], [0, 1]};
+observed_domain_mask = true(obs_shape);
+for pol = find(active)
+    observation = positive_sigma0(read_float32_grid(char(obs_paths{pol}), shape, args.endian));
+    [obs_means{pol}, obs_counts{pol}] = block_nanmean(observation, block);
+    model_fields{pol} = positive_sigma0(model.(keys{pol}));
+    assert(isequal(size(model_fields{pol}), shape), 'Model %s has the wrong grid size.', keys{pol});
+    valid_fractions(pol) = nnz(isfinite(observation)) / numel(observation);
+    limits{pol} = combined_limits(obs_means{pol}, model_fields{pol}, [2, 98]);
+    observed_domain_mask = observed_domain_mask & isfinite(obs_means{pol});
+end
+[obs_vv_mean, obs_hh_mean] = deal(obs_means{:});
+[obs_vv_count, obs_hh_count] = deal(obs_counts{:});
+[model_vv, model_hh] = deal(model_fields{:});
+[vv_lim, hh_lim] = deal(limits{:});
+[vv_key, hh_key] = deal(keys{:});
 
 png_path = char(args.png);
 png_dir = fileparts(png_path);
@@ -56,8 +81,7 @@ if ~isempty(png_dir) && exist(png_dir, 'dir') ~= 7
     mkdir(png_dir);
 end
 make_plot(png_path, obs_lon, obs_lat, model_lon, model_lat, ...
-    obs_vv_mean, obs_hh_mean, model_vv, model_hh, vv_lim, hh_lim, ...
-    block, sprintf('%s %s', wind_label, model_label), observed_domain_mask);
+    obs_means, model_fields, limits, block, model_label, observed_domain_mask, active);
 
 html_path = fullfile(char(args.vis_dir), char(args.html_name));
 if exist(char(args.vis_dir), 'dir') ~= 7
@@ -68,10 +92,12 @@ make_html(html_path, png_path, block);
 result.input_shape = shape;
 result.observed_block = block;
 result.observed_block_shape = size(obs_vv_mean);
-result.model_shape = size(model_vv);
+result.model_shape = shape;
 result.endian = char(args.endian);
 result.model_wind_input = wind_label;
-result.model_kind = char(args.model_kind);
+result.model_kind = model_kind;
+polarizations = {'VV', 'HH'};
+result.polarizations = polarizations(active);
 result.vv_key = vv_key;
 result.hh_key = hh_key;
 result.observed_lat = obs_lat;
@@ -87,8 +113,8 @@ result.model_vv_native = model_vv;
 result.model_hh_native = model_hh;
 result.vv_color_limits = vv_lim;
 result.hh_color_limits = hh_lim;
-result.observed_vv_valid_pixel_fraction = nnz(isfinite(obs_vv)) ./ numel(obs_vv);
-result.observed_hh_valid_pixel_fraction = nnz(isfinite(obs_hh)) ./ numel(obs_hh);
+result.observed_vv_valid_pixel_fraction = valid_fractions(1);
+result.observed_hh_valid_pixel_fraction = valid_fractions(2);
 result.observed_vv_mean_summary = summary_stats(obs_vv_mean);
 result.observed_hh_mean_summary = summary_stats(obs_hh_mean);
 result.modeled_vv_native_summary = summary_stats(model_vv);
@@ -107,7 +133,7 @@ save(mat_path, 'result', '-v7.3');
 fprintf('input shape: %d x %d\n', shape(1), shape(2));
 fprintf('observed block: %d\n', block);
 fprintf('observed block shape: %d x %d\n', size(obs_vv_mean, 1), size(obs_vv_mean, 2));
-fprintf('model shape: %d x %d\n', size(model_vv, 1), size(model_vv, 2));
+fprintf('model shape: %d x %d\n', shape(1), shape(2));
 fprintf('model wind input: %s\n', wind_label);
 fprintf('model fields: %s, %s\n', vv_key, hh_key);
 fprintf('VV color limits: %.8g %.8g\n', vv_lim(1), vv_lim(2));
@@ -131,34 +157,27 @@ if ~isfield(model, 'lat') || ~isfield(model, 'lon')
 end
 end
 
-function [vv_key, hh_key, label] = choose_model_fields(model, model_kind)
-model_kind = lower(char(model_kind));
+function [keys, model_kind] = choose_model_fields(model, model_kind, active)
+model_kind = validatestring(model_kind, {'auto', 'equilibrium', 'transient'});
+keys = {'vv_sigma0', 'hh_sigma0'};
+transient_keys = {'vv_sigma0_transient', 'hh_sigma0_transient'};
 if strcmp(model_kind, 'auto')
-    if isfield(model, 'vv_sigma0_transient')
+    model_kind = 'equilibrium';
+    if all(isfield(model, transient_keys(active)))
         model_kind = 'transient';
-    else
-        model_kind = 'equilibrium';
     end
 end
-switch model_kind
-    case 'transient'
-        vv_key = 'vv_sigma0_transient';
-        hh_key = 'hh_sigma0_transient';
-        label = 'transient sigma0';
-    case 'equilibrium'
-        vv_key = 'vv_sigma0';
-        hh_key = 'hh_sigma0';
-        label = 'equilibrium sigma0';
-    otherwise
-        error('model_kind must be auto, equilibrium, or transient');
+if strcmp(model_kind, 'transient'), keys = transient_keys; end
+for pol = find(active)
+    assert(isfield(model, keys{pol}), 'Model MAT lacks %s.', keys{pol});
 end
-if ~isfield(model, vv_key) || ~isfield(model, hh_key)
-    error('Requested model fields are not present in model MAT file');
-end
+keys(~active) = {''};
 end
 
 function label = model_wind_label(model)
-if isfield(model, 'wind_input')
+if isfield(model, 'nrcs_model') && strcmp(model.nrcs_model, 'isoguchi_shimada_2009_hh_bragg_vv')
+    label = 'gmf_msm';
+elseif isfield(model, 'wind_input')
     label = char(string(model.wind_input));
 elseif isfield(model, 'model_wind_input')
     label = char(string(model.model_wind_input));
@@ -204,8 +223,8 @@ bc = nc / block;
 x = reshape(cropped, block, br, block, bc);
 finite = isfinite(x);
 x(~finite) = 0;
-count = single(squeeze(sum(sum(finite, 1), 3)));
-total = squeeze(sum(sum(double(x), 1), 3));
+count = single(reshape(sum(sum(finite, 1), 3), br, bc));
+total = reshape(sum(sum(double(x), 1), 3), br, bc);
 out = single(total ./ double(count));
 out(count == 0) = NaN;
 end
@@ -217,6 +236,8 @@ coords = mean(x, 1).';
 end
 
 function limits = combined_limits(obs, model, percentiles)
+obs = obs(:);
+model = model(:);
 vals = [double(obs(isfinite(obs))); double(model(isfinite(model)))];
 if isempty(vals)
     limits = [0.0, 1.0];
@@ -231,15 +252,18 @@ end
 end
 
 function make_plot(path, obs_lon, obs_lat, model_lon, model_lat, ...
-    obs_vv, obs_hh, model_vv, model_hh, vv_lim, hh_lim, block, model_label, observed_domain_mask)
-fig = figure('Visible', 'off', 'Color', 'w', 'Position', [100 100 1280 920]);
-tiledlayout(fig, 2, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
-plot_panel(obs_lon, obs_lat, obs_vv, sprintf('Observed VV %dx%d mean [linear]', block, block), vv_lim, [], [], []);
-plot_panel(model_lon, model_lat, model_vv, sprintf('Modeled VV native grid (%s) [linear]', model_label), ...
-    vv_lim, obs_lon, obs_lat, observed_domain_mask);
-plot_panel(obs_lon, obs_lat, obs_hh, sprintf('Observed HH %dx%d mean [linear]', block, block), hh_lim, [], [], []);
-plot_panel(model_lon, model_lat, model_hh, sprintf('Modeled HH native grid (%s) [linear]', model_label), ...
-    hh_lim, obs_lon, obs_lat, observed_domain_mask);
+    observations, model_fields, limits, block, model_label, observed_domain_mask, active)
+fig = figure('Visible', 'off', 'Color', 'w', 'Position', [100 100 1280 460*nnz(active)]);
+tiledlayout(fig, nnz(active), 2, 'TileSpacing', 'compact', 'Padding', 'compact');
+polarizations = {'VV', 'HH'};
+for pol = find(active)
+    plot_panel(obs_lon, obs_lat, observations{pol}, ...
+        sprintf('Observed %s %dx%d mean [linear]', polarizations{pol}, block, block), ...
+        limits{pol}, [], [], []);
+    plot_panel(model_lon, model_lat, model_fields{pol}, ...
+        sprintf('Modeled %s native grid (%s) [linear]', polarizations{pol}, model_label), ...
+        limits{pol}, obs_lon, obs_lat, observed_domain_mask);
+end
 sgtitle(sprintf('Observed %dx%d mean and modeled native-grid sigma0 (%s), linear scale', ...
     block, block, model_label));
 print(fig, path, '-dpng', '-r170');
@@ -259,7 +283,7 @@ colormap(gca, parula(256));
 caxis(limits);
 colorbar;
 set(gca, 'Color', 'w');
-if ~isempty(outline_mask)
+if all(size(outline_mask) >= 2)
     mask = double(outline_mask);
     if max(mask(:), [], 'omitnan') > 0.5 && min(mask(:), [], 'omitnan') < 0.5
         hold(ax, 'on');
@@ -282,7 +306,7 @@ bytes = fread(fid, inf, 'uint8=>uint8');
 encoded = matlab.net.base64encode(bytes);
 html = sprintf(['<div id="observed-block%d-model-native-vv-hh-outline" style="width:100%%;">\n' ...
     '  <figure style="margin:0;">\n' ...
-    '    <img alt="Observed block averaged and native modeled VV and HH sigma0 in linear scale" ' ...
+    '    <img alt="Observed block averages and native modeled sigma0 in linear scale" ' ...
     'src="data:image/png;base64,%s" style="display:block;width:100%%;height:auto;border:1px solid var(--border);border-radius:8px;" />\n' ...
     '  </figure>\n' ...
     '</div>\n'], block, encoded);

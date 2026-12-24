@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plot observed, equilibrium-model, and transient-model VV/HH sigma0."""
+"""Plot observed and modeled VV/HH sigma0, including transient fields when available."""
 
 from __future__ import annotations
 
@@ -53,14 +53,11 @@ def block_coords(values: np.ndarray, block: int) -> np.ndarray:
 def combined_limits(
     obs: np.ndarray,
     model: np.ndarray,
-    model_transient: np.ndarray,
+    model_transient: np.ndarray | None,
     percentiles: tuple[float, float],
 ) -> tuple[float, float]:
-    vals = np.concatenate((
-        obs[np.isfinite(obs)],
-        model[np.isfinite(model)],
-        model_transient[np.isfinite(model_transient)],
-    ))
+    arrays = (obs, model, model_transient)
+    vals = np.concatenate([arr[np.isfinite(arr)] for arr in arrays if arr is not None])
     if vals.size == 0:
         return 0.0, 1.0
     lo, hi = np.nanpercentile(vals, percentiles)
@@ -126,8 +123,8 @@ def make_plot(
     obs_hh: np.ndarray,
     model_vv: np.ndarray,
     model_hh: np.ndarray,
-    model_vv_transient: np.ndarray,
-    model_hh_transient: np.ndarray,
+    model_vv_transient: np.ndarray | None,
+    model_hh_transient: np.ndarray | None,
     vv_lim: tuple[float, float],
     hh_lim: tuple[float, float],
     block: int,
@@ -135,15 +132,23 @@ def make_plot(
     tau_eff: float,
     observed_domain_mask: np.ndarray,
 ):
-    fig, axes = plt.subplots(2, 3, figsize=(18.2, 9.2), constrained_layout=True)
+    has_transient = model_vv_transient is not None
+    columns = 3 if has_transient else 2
+    fig, axes = plt.subplots(2, columns, figsize=(6.1 * columns, 9.2), constrained_layout=True)
+    baseline = "equilibrium model" if has_transient else "model"
     panels = [
         (axes[0, 0], obs_lon, obs_lat, obs_vv, f"Observed VV {block}x{block} mean [linear]", vv_lim, False),
-        (axes[0, 1], model_lon, model_lat, model_vv, f"Modeled VV equilibrium native grid ({model_label}) [linear]", vv_lim, True),
-        (axes[0, 2], model_lon, model_lat, model_vv_transient, f"Modeled VV transient native grid (tau={tau_eff:g} s) [linear]", vv_lim, True),
+        (axes[0, 1], model_lon, model_lat, model_vv, f"VV {baseline} ({model_label}) [linear]", vv_lim, True),
         (axes[1, 0], obs_lon, obs_lat, obs_hh, f"Observed HH {block}x{block} mean [linear]", hh_lim, False),
-        (axes[1, 1], model_lon, model_lat, model_hh, f"Modeled HH equilibrium native grid ({model_label}) [linear]", hh_lim, True),
-        (axes[1, 2], model_lon, model_lat, model_hh_transient, f"Modeled HH transient native grid (tau={tau_eff:g} s) [linear]", hh_lim, True),
+        (axes[1, 1], model_lon, model_lat, model_hh, f"HH {baseline} ({model_label}) [linear]", hh_lim, True),
     ]
+    if has_transient:
+        panels.extend([
+            (axes[0, 2], model_lon, model_lat, model_vv_transient,
+             f"Modeled VV transient native grid (tau={tau_eff:g} s) [linear]", vv_lim, True),
+            (axes[1, 2], model_lon, model_lat, model_hh_transient,
+             f"Modeled HH transient native grid (tau={tau_eff:g} s) [linear]", hh_lim, True),
+        ])
     for ax, lon, lat, data, title, lim, show_outline in panels:
         if show_outline:
             mesh = plot_panel(
@@ -160,10 +165,8 @@ def make_plot(
         else:
             mesh = plot_panel(ax, lon, lat, data, title, lim)
         fig.colorbar(mesh, ax=ax, shrink=0.84)
-    fig.suptitle(
-        f"Observed {block}x{block} mean, equilibrium model, and transient model "
-        f"({model_label}), linear scale"
-    )
+    modeled = "equilibrium and transient models" if has_transient else "model"
+    fig.suptitle(f"Observed {block}x{block} mean and {modeled} ({model_label}), linear scale")
     fig.savefig(path, dpi=170)
     plt.close(fig)
 
@@ -172,7 +175,7 @@ def make_html(path: Path, png_path: Path, block: int):
     encoded = base64.b64encode(png_path.read_bytes()).decode("ascii")
     html = f"""<div id="observed-block{block}-model-native-vv-hh-outline" style="width:100%;">
   <figure style="margin:0;">
-    <img alt="Observed block averaged, equilibrium modeled, and transient modeled VV and HH sigma0 in linear scale" src="data:image/png;base64,{encoded}" style="display:block;width:100%;height:auto;border:1px solid var(--border);border-radius:8px;" />
+    <img alt="Observed block averages and modeled VV and HH sigma0 in linear scale" src="data:image/png;base64,{encoded}" style="display:block;width:100%;height:auto;border:1px solid var(--border);border-radius:8px;" />
   </figure>
 </div>
 """
@@ -203,13 +206,11 @@ def main():
     model_vv = positive_sigma0(model["vv_sigma0"])
     required_transient = ("vv_sigma0_transient", "hh_sigma0_transient")
     missing_transient = [key for key in required_transient if key not in model.files]
-    if missing_transient:
-        raise KeyError(
-            f"Model NPZ does not contain transient fields {missing_transient}; "
-            "recompute it with tau_eff > 0"
-        )
-    model_vv_transient = positive_sigma0(model["vv_sigma0_transient"])
-    model_hh_transient = positive_sigma0(model["hh_sigma0_transient"])
+    if len(missing_transient) == 1:
+        raise KeyError(f"Model NPZ has an incomplete transient VV/HH pair: missing {missing_transient[0]}")
+    has_transient = not missing_transient
+    model_vv_transient = positive_sigma0(model[required_transient[0]]) if has_transient else None
+    model_hh_transient = positive_sigma0(model[required_transient[1]]) if has_transient else None
     tau_eff = float(np.asarray(model["tau_eff_s"]).reshape(())) if "tau_eff_s" in model.files else 0.0
     model_label = str(model["wind_input"]) if "wind_input" in model.files else "model"
 
@@ -263,7 +264,7 @@ def main():
         endian=args.endian,
         model=str(args.model),
         model_wind_input=model_label,
-        model_has_transient=True,
+        model_has_transient=has_transient,
         tau_eff_s=tau_eff,
     )
 
@@ -282,13 +283,15 @@ def main():
         "observed_hh_mean": summary(obs_hh_mean),
         "modeled_vv_native": summary(model_vv),
         "modeled_hh_native": summary(model_hh),
-        "modeled_vv_transient_native": summary(model_vv_transient),
-        "modeled_hh_transient_native": summary(model_hh_transient),
+        "model_has_transient": has_transient,
         "tau_eff_s": tau_eff,
         "png": str(args.png),
         "npz": str(args.npz),
         "html": str(html_path),
     }
+    if has_transient:
+        result["modeled_vv_transient_native"] = summary(model_vv_transient)
+        result["modeled_hh_transient_native"] = summary(model_hh_transient)
     print(json.dumps(result, indent=2))
 
 

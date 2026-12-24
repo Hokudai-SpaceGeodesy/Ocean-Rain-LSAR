@@ -1,6 +1,7 @@
 function result = estimate_rr_from_observed_over_model_db(varargin)
 %ESTIMATE_RR_FROM_OBSERVED_OVER_MODEL_DB Estimate rain rate from NRCS decrease.
 %
+% Supply obs_hh only for HH, obs_vv only for VV, or both for dual polarization.
 % MATLAB counterpart of estimate_rr_from_observed_over_model_db.py.
 % Negative 10*log10(observed/corrected-model) values are converted to RR by
 % assuming beta_wind is independent of rain rate. For CP06, exp(-phi^2) is
@@ -14,14 +15,14 @@ repo_root = fileparts(matlab_dir);
 default_model_dir = fullfile(matlab_dir, 'src');
 
 p = inputParser;
-addParameter(p, 'obs_vv', '210907_VV.mli.eqa');
-addParameter(p, 'obs_hh', '210907_HH.mli.eqa');
+addParameter(p, 'obs_vv', '');
+addParameter(p, 'obs_hh', '');
 addParameter(p, 'model', 'outputs/nrcs_hires_kyushu210907_cp06_inc365_tau25_twosided.mat');
-addParameter(p, 'vv_factor', 1.0500);
-addParameter(p, 'hh_factor', 1.2514);
+addParameter(p, 'vv_factor', []);
+addParameter(p, 'hh_factor', []);
 addParameter(p, 'vv_uniform_sigma0', []);
 addParameter(p, 'hh_uniform_sigma0', []);
-addParameter(p, 'correction_mode', 'both');
+addParameter(p, 'correction_mode', []);
 addParameter(p, 'model_kind', 'auto');
 addParameter(p, 'wind_input', 'auto');
 addParameter(p, 'incidence_mode', 'auto');
@@ -32,6 +33,10 @@ addParameter(p, 'max_rr', 150.0);
 addParameter(p, 'n_rr', 2001);
 addParameter(p, 'rr_vmax', 100.0);
 addParameter(p, 'endian', 'big');
+addParameter(p, 'land_mask', true, @(x) islogical(x) && isscalar(x));
+addParameter(p, 'block', 1, @(x) isnumeric(x) && isscalar(x) && isreal(x) && ...
+    isfinite(x) && x >= 1 && x == fix(x));
+addParameter(p, 'geotiff_prefix', "");
 addParameter(p, 'landsea', 'LANDSEA.MSM_5K');
 addParameter(p, 'u', '21090715_u10.nc');
 addParameter(p, 'model_dir', default_model_dir);
@@ -47,6 +52,12 @@ model = load_model_mat(char(args.model));
 lat = double(model.lat(:));
 lon = double(model.lon(:));
 shape = [numel(lat), numel(lon)];
+block = double(args.block);
+assert(block <= min(shape), 'block must fit both grid dimensions.');
+output_shape = floor(shape / block);
+if strlength(string(args.geotiff_prefix)) > 0
+    assert(all(output_shape >= 2), 'GeoTIFF output requires at least two blocks along each grid axis.');
+end
 requested_incidence_mode = lower(char(args.incidence_mode));
 if ~ismember(requested_incidence_mode, {'auto', 'constant', 'model-map'})
     error('incidence_mode must be auto, constant, or model-map');
@@ -54,7 +65,8 @@ end
 if strcmp(requested_incidence_mode, 'auto')
     if ~isempty(args.incidence)
         incidence_mode = 'constant';
-    elseif isfield(model, 'incidence_deg_map')
+    elseif isfield(model, 'incidence_deg_map') && ...
+            isfield(model, 'incidence_bins_deg') && numel(model.incidence_bins_deg) > 1
         incidence_mode = 'model-map';
     else
         incidence_mode = 'constant';
@@ -89,16 +101,21 @@ end
 wavelength = model_parameter(args.wavelength, model, 'wavelength_m', 0.23);
 tau_eff = model_parameter(args.tau_eff, model, 'tau_eff_s', 25.0);
 
+defaultObservations = all(ismember({'obs_vv', 'obs_hh'}, p.UsingDefaults));
+[args, active, model_vv_raw, model_hh_raw, vv_key, hh_key, factor_label] = ...
+    select_nrcs_channels(args, model, shape, defaultObservations);
 obs_vv = positive_sigma0(read_float32_grid(char(args.obs_vv), shape, args.endian));
 obs_hh = positive_sigma0(read_float32_grid(char(args.obs_hh), shape, args.endian));
-[model_vv_raw, model_hh_raw, vv_key, hh_key] = model_sigma0(model, args.model_kind);
 wind_input = resolve_wind_input(model, args.wind_input);
 model_vv_raw = positive_sigma0(model_vv_raw);
 model_hh_raw = positive_sigma0(model_hh_raw);
 model_vv_factor = positive_sigma0(model_vv_raw .* args.vv_factor);
 model_hh_factor = positive_sigma0(model_hh_raw .* args.hh_factor);
 
-land = land_mask_for_grid(char(args.landsea), char(args.u), lat, lon);
+land = false(shape);
+if args.land_mask
+    land = land_mask_for_grid(char(args.landsea), char(args.u), lat, lon);
+end
 base_valid_vv = ~land & isfinite(obs_vv);
 base_valid_hh = ~land & isfinite(obs_hh);
 vv_uniform_value = args.vv_uniform_sigma0;
@@ -149,11 +166,12 @@ if strcmp(mode, 'factor') || strcmp(mode, 'both')
         obs_vv, obs_hh, model_vv_factor, model_hh_factor, base_valid_vv, base_valid_hh, ...
         rr_grid, db_grid, incidence_bins_deg, incidence_deg_map);
     rr_names{end + 1} = 'factor';
-    rr_labels{end + 1} = 'model * factor';
+    rr_labels{end + 1} = factor_label;
     ratio_arrays{end + 1} = ratio_vv_db;
     ratio_arrays{end + 1} = ratio_hh_db;
     rr_arrays{end + 1} = rr_vv;
     rr_arrays{end + 1} = rr_hh;
+    if ~all(active), rr_median(:) = NaN; end
     rr_arrays{end + 1} = rr_median;
 end
 if strcmp(mode, 'uniform') || strcmp(mode, 'both')
@@ -166,20 +184,37 @@ if strcmp(mode, 'uniform') || strcmp(mode, 'both')
     ratio_arrays{end + 1} = ratio_hh_db;
     rr_arrays{end + 1} = rr_vv;
     rr_arrays{end + 1} = rr_hh;
+    if ~all(active), rr_median(:) = NaN; end
     rr_arrays{end + 1} = rr_median;
 end
 if isempty(rr_names)
     error('correction_mode must be factor, uniform, or both');
 end
 
-[lat_p, lon_p, arrays_p, step] = downsample_for_plot(lat, lon, rr_arrays, args.max_plot_pixels);
+output_lat = lat;
+output_lon = lon;
+output_arrays = rr_arrays;
+if block > 1
+    rows = 1:(block * output_shape(1));
+    cols = 1:(block * output_shape(2));
+    for i = 1:numel(rr_arrays)
+        rates = rr_arrays{i};
+        windows = reshape(rates(rows, cols), block, output_shape(1), block, output_shape(2));
+        windows = reshape(permute(windows, [1 3 2 4]), block^2, []);
+        output_arrays{i} = reshape(single(mean(double(windows), 1, 'omitnan')), output_shape);
+    end
+    output_lat = mean(reshape(lat(rows), block, []), 1).';
+    output_lon = mean(reshape(lon(cols), block, []), 1).';
+end
+[lat_p, lon_p, arrays_p, step] = downsample_for_plot(output_lat, output_lon, ...
+    output_arrays, args.max_plot_pixels);
 
 out_path = char(args.out);
 out_dir = fileparts(out_path);
 if ~isempty(out_dir) && exist(out_dir, 'dir') ~= 7
     mkdir(out_dir);
 end
-plot_rr(out_path, lon_p, lat_p, arrays_p, rr_names, rr_labels, args.rr_vmax, step);
+plot_rr(out_path, lon_p, lat_p, arrays_p, rr_names, rr_labels, args.rr_vmax, step, active, block);
 
 result.lat = lat;
 result.lon = lon;
@@ -195,6 +230,8 @@ result.hh_uniform_sigma0 = hh_uniform_value;
 result.correction_mode = mode;
 result.vv_key = vv_key;
 result.hh_key = hh_key;
+polarizations = {'VV', 'HH'};
+result.polarizations = polarizations(active);
 result.incidence_deg = incidence;
 result.incidence_mode = incidence_mode;
 result.incidence_bins_deg = incidence_bins_deg;
@@ -206,6 +243,10 @@ result.tau_eff_s = tau_eff;
 result.wind_input = wind_input;
 result.rr_conversion = rr_conversion;
 result.png = out_path;
+result.land_mask_applied = args.land_mask;
+result.geotiffs = strings(0, 1);
+result.block = block;
+result.output_shape = output_shape;
 result.mat = char(args.mat);
 result.base_db_at_max_rr = db_grid(:, end);
 for i = 1:numel(rr_names)
@@ -226,6 +267,17 @@ mat_path = char(args.mat);
 mat_dir = fileparts(mat_path);
 if ~isempty(mat_dir) && exist(mat_dir, 'dir') ~= 7
     mkdir(mat_dir);
+end
+if strlength(string(args.geotiff_prefix)) > 0
+    fields = struct();
+    names = {'vv', 'hh', 'median'};
+    for i = 1:numel(rr_names)
+        for pol = find([active all(active)])
+            key = sprintf('%s_rr_%s', rr_names{i}, names{pol});
+            fields.(key) = output_arrays{3*(i-1)+pol};
+        end
+    end
+    result.geotiffs = write_nrcs_geotiffs(args.geotiff_prefix, output_lat, output_lon, fields);
 end
 save(mat_path, 'result', '-v7.3');
 
@@ -280,8 +332,8 @@ if strcmp(requested, 'auto')
 else
     wind_input = requested;
 end
-if ~ismember(wind_input, {'yurovskaya_a2', 'cp06_eq6'})
-    error('wind_input must be auto, yurovskaya_a2, or cp06_eq6');
+if ~ismember(wind_input, {'yurovskaya_a2', 'cp06_eq6', 'gmf_msm'})
+    error('wind_input must be auto, yurovskaya_a2, cp06_eq6, or gmf_msm');
 end
 end
 
@@ -421,25 +473,29 @@ end
 rr_median = median_rr(rr_vv, rr_hh);
 end
 
-function plot_rr(path, lon, lat, arrays, names, labels, vmax, step)
+function plot_rr(path, lon, lat, arrays, names, labels, vmax, step, active, block)
 ncols = numel(names);
 fig = figure('Visible', 'off', 'Color', 'w', 'Position', [100 100 860 .* ncols 1300]);
-tiledlayout(fig, 3, ncols, 'TileSpacing', 'compact', 'Padding', 'compact');
+selected = [active all(active)];
+layout = tiledlayout(fig, nnz(selected), ncols, 'TileSpacing', 'compact', 'Padding', 'compact');
+titles = {'RR from VV NRCS decrease', 'RR from HH NRCS decrease', 'Median RR from VV/HH'};
 for i = 1:ncols
-    plot_rr_panel(lon, lat, arrays{3 .* i - 2}, ...
-        sprintf('RR from VV NRCS decrease (%s) [mm/h]', labels{i}), vmax);
-    plot_rr_panel(lon, lat, arrays{3 .* i - 1}, ...
-        sprintf('RR from HH NRCS decrease (%s) [mm/h]', labels{i}), vmax);
-    plot_rr_panel(lon, lat, arrays{3 .* i}, ...
-        sprintf('Median RR from VV/HH (%s) [mm/h]', labels{i}), vmax);
+    for pol = find(selected)
+        row = nnz(selected(1:pol));
+        nexttile(layout, (row-1)*ncols + i);
+        plot_rr_panel(lon, lat, arrays{3*(i-1)+pol}, ...
+            sprintf('%s (%s) [mm/h]', titles{pol}, labels{i}), vmax);
+    end
 end
-sgtitle(sprintf('Rain-rate estimate from negative observed/model NRCS ratio, plot decimation %dx', step));
+averaging = '';
+if block > 1, averaging = sprintf(', %dx%d block mean', block, block); end
+sgtitle(sprintf('Rain-rate estimate from negative observed/model NRCS ratio%s, plot decimation %dx', ...
+    averaging, step));
 print(fig, path, '-dpng', '-r180');
 close(fig);
 end
 
 function plot_rr_panel(lon, lat, data, title_text, vmax)
-nexttile;
 h = imagesc(lon, lat, data);
 set(gca, 'YDir', 'normal');
 set(h, 'AlphaData', isfinite(data));
@@ -465,33 +521,11 @@ if ~isfield(model, 'lat') || ~isfield(model, 'lon')
 end
 end
 
-function [vv_sigma0, hh_sigma0, vv_key, hh_key] = model_sigma0(model, model_kind)
-model_kind = lower(char(model_kind));
-if strcmp(model_kind, 'auto')
-    if isfield(model, 'vv_sigma0_transient')
-        model_kind = 'transient';
-    else
-        model_kind = 'equilibrium';
-    end
-end
-switch model_kind
-    case 'transient'
-        vv_key = 'vv_sigma0_transient';
-        hh_key = 'hh_sigma0_transient';
-    case 'equilibrium'
-        vv_key = 'vv_sigma0';
-        hh_key = 'hh_sigma0';
-    otherwise
-        error('model_kind must be auto, equilibrium, or transient');
-end
-if ~isfield(model, vv_key) || ~isfield(model, hh_key)
-    error('Model does not contain requested sigma0 fields');
-end
-vv_sigma0 = single(model.(vv_key));
-hh_sigma0 = single(model.(hh_key));
-end
-
 function arr = read_float32_grid(path, shape, endian)
+if isempty(path)
+    arr = nan(shape, 'single');
+    return
+end
 switch lower(char(endian))
     case 'big'
         machinefmt = 'ieee-be';

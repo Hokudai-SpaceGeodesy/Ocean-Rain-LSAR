@@ -9,6 +9,8 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+
+from nrcs_polarizations import model_fields, observation_paths
 import xarray as xr
 from scipy.interpolate import RegularGridInterpolator
 
@@ -109,6 +111,26 @@ def scalar_text(value) -> str:
     return str(np.asarray(value).reshape(()).item())
 
 
+def resolve_correction_defaults(args, model) -> bool:
+    gmf = (
+        "nrcs_model" in model.files
+        and scalar_text(model["nrcs_model"]) == "isoguchi_shimada_2009_hh_bragg_vv"
+    )
+    if args.vv_factor is None:
+        args.vv_factor = 1.0 if gmf else 1.0500
+    if args.hh_factor is None:
+        args.hh_factor = 1.0 if gmf else 1.2514
+    if args.correction_mode is None:
+        args.correction_mode = "factor" if gmf else "both"
+    return gmf
+
+
+def factor_model_label(gmf: bool, vv_factor: float, hh_factor: float) -> str:
+    if gmf:
+        return "GMF" if vv_factor == hh_factor == 1.0 else "GMF * factor"
+    return "model * factor"
+
+
 def lookup_at_incidence(
     model: np.lib.npyio.NpzFile,
     key: str,
@@ -144,6 +166,8 @@ def uniform_incidence_adjustment(
     target_lat: np.ndarray,
     target_lon: np.ndarray,
     reference_incidence_deg: float | None,
+    *,
+    active=(True, True),
 ) -> tuple[np.ndarray, np.ndarray, float]:
     required = {
         "source_lat",
@@ -160,52 +184,32 @@ def uniform_incidence_adjustment(
 
     center_incidence = float(np.asarray(model["incidence_deg"]).reshape(()))
     reference = center_incidence if reference_incidence_deg is None else reference_incidence_deg
-    if model_kind == "transient":
-        local_vv_key = "source_vv_sigma0_transient"
-        local_hh_key = "source_hh_sigma0_transient"
-        vv_lookup_key = "vv_transient_lookup_by_incidence"
-        hh_lookup_key = "hh_transient_lookup_by_incidence"
-        vv_center_key = "vv_transient_lookup"
-        hh_center_key = "hh_transient_lookup"
-    else:
-        local_vv_key = "source_vv_sigma0"
-        local_hh_key = "source_hh_sigma0"
-        vv_lookup_key = "vv_lookup_by_incidence"
-        hh_lookup_key = "hh_lookup_by_incidence"
-        vv_center_key = "vv_lookup"
-        hh_center_key = "hh_lookup"
-    for key in (local_vv_key, local_hh_key, vv_center_key, hh_center_key):
-        if key not in model.files:
-            raise ValueError(f"Model NPZ lacks incidence-adjustment field {key}")
-
-    reference_vv_lookup = lookup_at_incidence(
-        model, vv_lookup_key, vv_center_key, reference
-    )
-    reference_hh_lookup = lookup_at_incidence(
-        model, hh_lookup_key, hh_center_key, reference
-    )
+    suffix = "_transient" if model_kind == "transient" else ""
     iu = nearest_indices(model["source_speed"], model["u10_bins"])
     ia = nearest_indices(model["relative_azimuth_deg"], model["azimuth_bins_deg"])
-    reference_vv_source = reference_vv_lookup[iu, ia]
-    reference_hh_source = reference_hh_lookup[iu, ia]
-    local_vv_source = np.asarray(model[local_vv_key], dtype=float)
-    local_hh_source = np.asarray(model[local_hh_key], dtype=float)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        vv_source_ratio = np.where(
-            reference_vv_source > 0.0, local_vv_source / reference_vv_source, np.nan
-        )
-        hh_source_ratio = np.where(
-            reference_hh_source > 0.0, local_hh_source / reference_hh_source, np.nan
-        )
     source_lat = np.asarray(model["source_lat"], dtype=float)
     source_lon = np.asarray(model["source_lon"], dtype=float)
-    vv_adjustment = interpolate_field_chunked(
-        source_lat, source_lon, vv_source_ratio, target_lat, target_lon
-    )
-    hh_adjustment = interpolate_field_chunked(
-        source_lat, source_lon, hh_source_ratio, target_lat, target_lon
-    )
-    return vv_adjustment, hh_adjustment, float(reference)
+    adjustments = []
+    for pol, enabled in zip(("vv", "hh"), active):
+        if not enabled:
+            adjustments.append(np.ones((target_lat.size, target_lon.size), dtype=np.float32))
+            continue
+        local_key = f"source_{pol}_sigma0{suffix}"
+        center_key = f"{pol}{suffix}_lookup"
+        for key in (local_key, center_key):
+            if key not in model.files:
+                raise ValueError(f"Model NPZ lacks incidence-adjustment field {key}")
+        reference_lookup = lookup_at_incidence(
+            model, f"{center_key}_by_incidence", center_key, reference
+        )
+        reference_source = reference_lookup[iu, ia]
+        local_source = np.asarray(model[local_key], dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            source_ratio = np.where(reference_source > 0, local_source / reference_source, np.nan)
+        adjustments.append(interpolate_field_chunked(
+            source_lat, source_lon, source_ratio, target_lat, target_lon
+        ))
+    return adjustments[0], adjustments[1], float(reference)
 
 
 def land_mask_for_grid(landsea: Path, u_nc: Path, target_lat: np.ndarray, target_lon: np.ndarray) -> np.ndarray:
@@ -259,15 +263,15 @@ def uniform_sigma0(raw_model: np.ndarray, factor: float, valid: np.ndarray, expl
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--obs-vv", type=Path, default=Path("210907_VV.mli.eqa"))
-    parser.add_argument("--obs-hh", type=Path, default=Path("210907_HH.mli.eqa"))
+    parser.add_argument("--obs-vv", type=Path, help="VV observation raster; supply either or both polarizations")
+    parser.add_argument("--obs-hh", type=Path, help="HH observation raster; supply either or both polarizations")
     parser.add_argument(
         "--model",
         type=Path,
         default=Path("outputs/nrcs_hires_kyushu210907_cp06_inc365_tau25_twosided.npz"),
     )
-    parser.add_argument("--vv-factor", type=float, default=1.0500)
-    parser.add_argument("--hh-factor", type=float, default=1.2514)
+    parser.add_argument("--vv-factor", type=float, help="Default: 1 for GMF models, otherwise 1.05")
+    parser.add_argument("--hh-factor", type=float, help="Default: 1 for GMF models, otherwise 1.2514")
     parser.add_argument(
         "--vv-uniform-sigma0",
         type=float,
@@ -281,7 +285,6 @@ def main() -> None:
     parser.add_argument(
         "--correction-mode",
         choices=("factor", "uniform", "both"),
-        default="both",
         help="Which corrected model to use in the denominator and plot.",
     )
     parser.add_argument(
@@ -317,6 +320,12 @@ def main() -> None:
         help="Model fields to use. Auto prefers transient fields when present.",
     )
     parser.add_argument("--endian", choices=("big", "little", "native"), default="big")
+    parser.add_argument("--no-land-mask", action="store_true",
+                        help="Keep valid land pixels and skip the land mask inputs")
+    parser.add_argument("--block", type=int, default=1,
+                        help="Average valid dB values in non-overlapping N x N blocks (default: 1)")
+    parser.add_argument("--geotiff-prefix", type=Path,
+                        help="Write GeoTIFFs named PREFIX_FIELD.tif")
     parser.add_argument("--landsea", type=Path, default=Path("LANDSEA.MSM_5K"))
     parser.add_argument("--u", type=Path, default=Path("21090715_u10.nc"))
     parser.add_argument("--max-plot-pixels", type=int, default=1800)
@@ -330,24 +339,41 @@ def main() -> None:
         parser.error("--hh-uniform-reference-response must be positive")
 
     model = np.load(args.model)
+    gmf = resolve_correction_defaults(args, model)
     lat = model["lat"]
     lon = model["lon"]
     shape = (lat.size, lon.size)
+    if not 1 <= args.block <= min(shape):
+        parser.error("--block must be a positive integer that fits both grid dimensions")
+    if args.geotiff_prefix is not None and min(shape) // args.block < 2:
+        parser.error("GeoTIFF output requires at least two blocks along each grid axis")
 
-    obs_vv = positive_sigma0(read_float32(args.obs_vv, shape, args.endian))
-    obs_hh = positive_sigma0(read_float32(args.obs_hh, shape, args.endian))
-    vv_key, hh_key = choose_model_fields(model, args.model_kind)
-    resolved_model_kind = "transient" if vv_key == "vv_sigma0_transient" else "equilibrium"
-    model_vv_raw = positive_sigma0(model[vv_key])
-    model_hh_raw = positive_sigma0(model[hh_key])
+    paths = observation_paths(args.obs_vv, args.obs_hh)
+    active = tuple(path is not None for path in paths)
+    (vv_key, hh_key), resolved_model_kind = model_fields(model, args.model_kind, active)
+    missing = np.full(shape, np.nan, dtype=np.float32)
+    obs_vv, obs_hh = (
+        positive_sigma0(read_float32(path, shape, args.endian)) if path is not None else missing
+        for path in paths
+    )
+    model_vv_raw, model_hh_raw = (
+        positive_sigma0(model[key]) if key else missing for key in (vv_key, hh_key)
+    )
     model_vv_factor = positive_sigma0(model_vv_raw * args.vv_factor)
     model_hh_factor = positive_sigma0(model_hh_raw * args.hh_factor)
 
-    land = land_mask_for_grid(args.landsea, args.u, lat, lon)
+    land = (np.zeros(shape, dtype=bool) if args.no_land_mask
+            else land_mask_for_grid(args.landsea, args.u, lat, lon))
     base_valid_vv = ~land & np.isfinite(obs_vv)
     base_valid_hh = ~land & np.isfinite(obs_hh)
-    vv_uniform_value = uniform_sigma0(model_vv_raw, args.vv_factor, base_valid_vv, args.vv_uniform_sigma0)
-    hh_uniform_value = uniform_sigma0(model_hh_raw, args.hh_factor, base_valid_hh, args.hh_uniform_sigma0)
+    vv_uniform_value = (
+        uniform_sigma0(model_vv_raw, args.vv_factor, base_valid_vv, args.vv_uniform_sigma0)
+        if active[0] else float("nan")
+    )
+    hh_uniform_value = (
+        uniform_sigma0(model_hh_raw, args.hh_factor, base_valid_hh, args.hh_uniform_sigma0)
+        if active[1] else float("nan")
+    )
     saved_incidence_mode = (
         scalar_text(model["incidence_mode"]).lower()
         if "incidence_mode" in model.files
@@ -371,6 +397,7 @@ def main() -> None:
                 lat,
                 lon,
                 args.uniform_reference_incidence,
+                active=active,
             )
         )
         vv_incidence_adjustment = (
@@ -402,7 +429,9 @@ def main() -> None:
         ratio_hh_db = np.full(shape, np.nan, dtype=np.float32)
         ratio_vv_db[valid_vv] = 10.0 * np.log10(obs_vv[valid_vv] / model_vv_factor[valid_vv])
         ratio_hh_db[valid_hh] = 10.0 * np.log10(obs_hh[valid_hh] / model_hh_factor[valid_hh])
-        ratios.append(("factor", "model * factor", ratio_vv_db, ratio_hh_db))
+        factor_label = factor_model_label(gmf, args.vv_factor if active[0] else 1.0,
+                                         args.hh_factor if active[1] else 1.0)
+        ratios.append(("factor", factor_label, ratio_vv_db, ratio_hh_db))
     if args.correction_mode in ("uniform", "both"):
         valid_vv = base_valid_vv & np.isfinite(model_vv_uniform) & (model_vv_uniform > 0)
         valid_hh = base_valid_hh & np.isfinite(model_hh_uniform) & (model_hh_uniform > 0)
@@ -417,6 +446,31 @@ def main() -> None:
         )
         ratios.append(("uniform", uniform_label, ratio_vv_db, ratio_hh_db))
 
+    if args.block > 1:
+        from plot_observed_block30_model_native_vv_hh import block_coords, block_nanmean
+
+        averaged_ratios = []
+        for mode, label, vv_db, hh_db in ratios:
+            averaged = []
+            for values in (vv_db, hh_db):
+                finite_values = np.where(np.isfinite(values), values, np.nan)
+                averaged.append(block_nanmean(finite_values, args.block)[0])
+            averaged_ratios.append((mode, label, averaged[0], averaged[1]))
+        ratios = averaged_ratios
+        lat, lon = block_coords(lat, args.block), block_coords(lon, args.block)
+
+    geotiffs = []
+    if args.geotiff_prefix is not None:
+        from write_nrcs_geotiff import write_geotiffs
+
+        fields = {
+            f"{mode}_ratio_{pol}_db": values
+            for mode, _, vv_db, hh_db in ratios
+            for pol, values, enabled in zip(("vv", "hh"), (vv_db, hh_db), active)
+            if enabled
+        }
+        geotiffs = write_geotiffs(args.geotiff_prefix, lat, lon, fields)
+
     all_ratio_arrays = [item for _, _, vv_db, hh_db in ratios for item in (vv_db, hh_db)]
 
     limit = float(args.db_limit) if args.db_limit is not None else symmetric_limit(
@@ -425,14 +479,15 @@ def main() -> None:
     lat_p, lon_p, arrays_p, step = downsample_for_plot(lat, lon, all_ratio_arrays, args.max_plot_pixels)
 
     ncols = len(ratios)
-    fig, axes = plt.subplots(2, ncols, figsize=(8.4 * ncols, 10.0), constrained_layout=True)
-    axes = np.asarray(axes).reshape(2, ncols)
+    channels = [(i, pol) for i, pol in enumerate(("VV", "HH")) if active[i]]
+    fig, axes = plt.subplots(len(channels), ncols, squeeze=False,
+                             figsize=(8.4 * ncols, 5.0 * len(channels)), constrained_layout=True)
     panels = []
     for col, (_, label, _, _) in enumerate(ratios):
-        vv_p = arrays_p[2 * col]
-        hh_p = arrays_p[2 * col + 1]
-        panels.append((axes[0, col], vv_p, f"10 log10(Observed / ({label})) VV [dB]"))
-        panels.append((axes[1, col], hh_p, f"10 log10(Observed / ({label})) HH [dB]"))
+        denominator = label if label == "GMF" else f"({label})"
+        for row, (index, pol) in enumerate(channels):
+            title = f"10 log10(Observed / {denominator}) {pol} [dB]"
+            panels.append((axes[row, col], arrays_p[2 * col + index], title))
     for ax, data, title in panels:
         mesh = ax.pcolormesh(
             lon_p,
@@ -449,7 +504,10 @@ def main() -> None:
         ax.set_aspect("equal", adjustable="box")
         fig.colorbar(mesh, ax=ax, shrink=0.84, label="dB")
 
-    fig.suptitle(f"Observed/model ratio in dB, common scale +/-{limit:.3g} dB, plot decimation {step}x")
+    averaging = f", {args.block}x{args.block} block mean" if args.block > 1 else ""
+    fig.suptitle(
+        f"Observed/model ratio in dB{averaging}, common scale +/-{limit:.3g} dB, plot decimation {step}x"
+    )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out, dpi=180)
     plt.close(fig)
@@ -462,7 +520,10 @@ def main() -> None:
     })
     print(json.dumps({
         "png": str(args.out),
+        "geotiffs": geotiffs,
+        "land_mask_applied": not args.no_land_mask,
         "model": str(args.model),
+        "polarizations": [pol for _, pol in channels],
         "vv_key": vv_key,
         "hh_key": hh_key,
         "correction_mode": args.correction_mode,
@@ -479,6 +540,8 @@ def main() -> None:
         "db_color_limits": [-limit, limit],
         "valid_vv_fraction": float(np.mean(base_valid_vv)),
         "valid_hh_fraction": float(np.mean(base_valid_hh)),
+        "block": args.block,
+        "output_shape": [lat.size, lon.size],
         "plot_decimation": step,
         "ratios": ratio_summary,
     }, indent=2))

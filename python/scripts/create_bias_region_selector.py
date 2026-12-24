@@ -206,6 +206,7 @@ def wind_input_from_model(model: object, requested: str) -> str:
 
 def wind_input_label(wind_input: str) -> str:
     labels = {
+        "gmf_msm": "GMF",
         "cp06_eq6": "CP06 Eq.6",
         "yurovskaya_a2": "Yurovskaya A2",
         "unknown": "unknown wind input",
@@ -290,18 +291,20 @@ def make_html(args: argparse.Namespace) -> str:
                 f"incidence_deg_map shape {incidence_native.shape} does not match model "
                 f"shape {incidence_native_shape}"
             )
-        model_lat_native = np.asarray(model_get(model, "lat"), dtype=float).ravel()
-        model_lon_native = np.asarray(model_get(model, "lon"), dtype=float).ravel()
-        vv_response_native, hh_response_native, _ = uniform_incidence_adjustment(
-            model,
-            resolved_model_kind,
-            model_lat_native,
-            model_lon_native,
-            None,
-        )
         incidence_block = block_mean(incidence_native, block)
-        vv_incidence_response = block_mean(vv_response_native, block)
-        hh_incidence_response = block_mean(hh_response_native, block)
+        # GMF stores pixel-specific NRCS but has no CP06 reference-response LUT.
+        if wind_input != "gmf_msm":
+            model_lat_native = np.asarray(model_get(model, "lat"), dtype=float).ravel()
+            model_lon_native = np.asarray(model_get(model, "lon"), dtype=float).ravel()
+            vv_response_native, hh_response_native, _ = uniform_incidence_adjustment(
+                model,
+                resolved_model_kind,
+                model_lat_native,
+                model_lon_native,
+                None,
+            )
+            vv_incidence_response = block_mean(vv_response_native, block)
+            hh_incidence_response = block_mean(hh_response_native, block)
     domain_mask = obs["observed_domain_mask"].astype(bool)
     expected_shape = np.asarray(obs["observed_vv_mean"]).shape
     shapes = {
