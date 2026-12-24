@@ -61,7 +61,7 @@ Core codes and scripts are stored under src and scripts, respectively.
 
 		(Output) Rain rate in mm/hr
 
-## ALOS-2/PALSAR-2 Multi-look Intensity data 
+## ALOS-2/PALSAR-2 Multi-look Intensity data and associated incidence angle data
 
 Available from Figshare under CC BY 4.0
 
