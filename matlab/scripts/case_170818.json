@@ -1,0 +1,27 @@
+{
+    "obsHH": "../../data/170818_HH.mli.eqa",
+    "obsVV": "../../data/170818_VV.mli.eqa",
+    "landseaFile": "../../data/LANDSEA.MSM_5K",
+    "TauEff": 50,
+    "vv_factor": 1.0,
+    "hh_factor": 1.0,
+    "uFile": "../../data/17081815_u10.nc",
+    "vFile": "../../data/17081815_v10.nc",
+    "incidenceFile": "../../data/170818_inc_deg",
+
+    "NwLat": 34.9,
+    "NwLon": 136.7,
+
+    "SarHeight": 3316,
+    "SarWidth": 2957,
+
+    "DLat": 0.000278,
+    "DLon": 0.000278,
+
+    "RadarAzimuth": 79.3,
+
+    "SarGrid": true,
+    "Polarization": "both",
+
+    "OutputDir": "../../outputs/nrcs_hires_170818_incful_gmf"
+}
