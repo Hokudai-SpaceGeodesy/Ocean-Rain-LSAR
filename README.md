@@ -10,11 +10,11 @@ Core codes and scripts are stored under src and scripts, respectively.
 
 ## Overall workflow:
 
-	0. Put SAR multi-look intensity, incidence angle, and JMA MSM wind data under data directory
+	0. Put SAR multi-look intensity, incidence angle, and JMA MSM wind data under the data directory, which is currently empty except for the LANDSEA mask file.
         
 	↓ Please read data/README.md
 	
-	Below are the steps for python users. Necessary steps are basically the same in MATLAB. Please see "run_all.m" and "case_170818.json" file under matlab/scripts, which indicate the workflow for the August-2017 Aichi case.
+	Below are the steps for python users but necessary steps are the same in MATLAB. For MATLAB users, please see "run_all.m" and "case_170818.json" file under matlab/scripts, which indicate the workflow for the August-2017 Aichi case.
 
 	1. Open jupyter notebook. 
         
