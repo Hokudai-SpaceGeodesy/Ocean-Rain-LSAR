@@ -33,7 +33,7 @@ For tutorial purposes, we put three notebook files: "20170818_OffAichi.ipynb", "
         
 - create_bias_region_selector.py
 
-	(Purpose) Set up a "manual" bias-correction region and derive the correction factor
+	(Purpose) Set up a bias-correction region "manually" on the HTML and allow you to derive the correction factor
 
 	(Inputs) NRCS and others; see notebooks.
 
