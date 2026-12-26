@@ -2,7 +2,7 @@
 
 ## Purposes of the study and codes:
 
-We aim to estimate the rain-rate (RR) at the sea surface during heavy rain from intensity reductions in L-band SAR images. To this end, we compare the ratio of the normalized radar cross section (NRCS) between rainy and non-rainy areas, from which we may retrieve RR. The suite of codes allows us to perform (1) NRCS modeling with JMA MSM wind and incidence angle data, using the Geophysical Mapping Function (GMF) developed by Isoguchi & Shimada (2009) and plotting the observed and modeled NRCS, (2) derivation of a correction factor by selecting non-rainy areas, (3) computing the ratio between observed NRCS and corrected model NRCS, and (4) rain-rate retrieval using the L-band ALOS-2/PALSAR-2 data.
+We aim to estimate the rain-rate (RR) at the sea surface during heavy rain from intensity reductions in L-band SAR images. To this end, we compare the ratio of the normalized radar cross section (NRCS) between rainy and non-rainy areas, from which we may retrieve RR. The suite of codes (Furuya & Ando 2026a) allows us to perform (1) NRCS modeling with JMA MSM wind and incidence angle data, using the Geophysical Mapping Function (GMF) developed by Isoguchi & Shimada (2009) and plotting the observed and modeled NRCS, (2) derivation of a correction factor by selecting non-rainy areas, (3) computing the ratio between observed NRCS and corrected model NRCS, and (4) rain-rate retrieval using the L-band ALOS-2/PALSAR-2 data.
 
 ## Core modules and Scripts: 
 
@@ -60,9 +60,9 @@ For tutorial purposes, we put three notebook files: "20170818_OffAichi.ipynb", "
 
 	(Output) Rain rate in mm/hr
 
-## ALOS-2/PALSAR-2 Multi-look Intensity data and associated incidence angle data
+## ALOS-2/PALSAR-2 Multi-look Intensity data and associated incidence angle data 
 
-Available from Figshare under CC BY 4.0
+Available from Figshare under CC BY 4.0  (Furuya & Ando 2026b)
 
 https://doi.org/10.6084/m9.figshare.35112235
 
@@ -80,7 +80,11 @@ JMA ground-based rain radar data are freely available for education and research
 
 MIT License
 
-## Reference
+## References
+
+Furuya, M. & Ando, M. (2026a). Ocean-Rain-LSAR. December 26, 2026 Release (Version 1.0.0) [Software]. Zenodo. https://doi.org/10.5281/zenodo.24620421 
+
+Furuya, M., & Ando, M. (2026b). ALOS-2/PALSAR-2 VV and HH intensity and incidence angle dataset associated with the study "Rain-rate Retrieval of Ocean Heavy Rain from Intensity Reductions in L-band SAR Image." [Data set]. figshare. https://doi.org/10.6084/m9.figshare.35112235
 
 Isoguchi, O., & Shimada, M. (2009). An L-Band Ocean Geophysical Model Function Derived From PALSAR, IEEE Transactions on Geoscience and Remote Sensing, 47(7), 1925-1936, https://doi.org/10.1109/TGRS.2008.2010864.
 
