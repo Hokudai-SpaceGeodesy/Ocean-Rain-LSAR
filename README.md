@@ -2,7 +2,7 @@
 
 ## Purposes of the study and codes:
 
-We aim to estimate the rain-rate (RR) at the sea surface during heavy rain from intensity reductions in L-band SAR images. To this end, we compare the ratio of the normalized radar cross section (NRCS) between rainy and non-rainy areas, from which we may retrieve RR. The suite of codes (Furuya & Ando 2026a) allows us to perform (1) NRCS modeling with JMA MSM wind and incidence angle data, using the Geophysical Mapping Function (GMF) developed by Isoguchi & Shimada (2009) and plotting the observed and modeled NRCS, (2) derivation of a correction factor by selecting non-rainy areas, (3) computing the ratio between observed NRCS and corrected model NRCS, and (4) rain-rate retrieval using the L-band ALOS-2/PALSAR-2 data.
+We aim to estimate the rain-rate (RR) at the sea surface during heavy rain from intensity reductions in L-band SAR images. To this end, we compare the ratio of the normalized radar cross section (NRCS) between rainy and non-rainy areas, from which we may retrieve RR. The suite of codes (Furuya & Ando 2026a) allows us to perform (1) NRCS modeling with JMA MSM wind and incidence angle data, using the Geophysical Model Function (GMF) developed by Isoguchi & Shimada (2009) and plotting the observed and modeled NRCS, (2) derivation of a correction factor by selecting non-rainy areas, (3) computing the ratio between observed NRCS and corrected model NRCS, and (4) rain-rate retrieval using the L-band ALOS-2/PALSAR-2 data.
 
 ## Core modules and Scripts: 
 
