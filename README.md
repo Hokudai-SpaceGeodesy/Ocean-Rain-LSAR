@@ -73,7 +73,7 @@ Those data sets are archived in grib2 format, which can be converted to NetCDF f
 
 ## JMA rain radar data
 
-JMA ground-based rain radar data are freely available for education and research purposes at https://database.rish.kyoto-u.ac.jp/arch/jmadata/data/jma-radar/synthetic/original/<img width="442" height="15" alt="image" src="https://github.com/user-attachments/assets/fe244ab5-4290-46a5-8816-9fd900ac48c0" /> but those data are not necessary for RR retrieval. We refer to the data to confirm the detection of heavy rain and validate our RR estimates. 
+JMA ground-based rain radar data are freely available for education and research purposes at https://database.rish.kyoto-u.ac.jp/arch/jmadata/data/jma-radar/synthetic/original/ but those data are not necessary for RR retrieval. We refer to the data to confirm the detection of heavy rain and validate our RR estimates. 
 
 
 ## License
