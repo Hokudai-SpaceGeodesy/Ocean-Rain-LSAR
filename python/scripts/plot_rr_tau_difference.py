@@ -6,20 +6,26 @@ import sys
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import TwoSlopeNorm
+from matplotlib.ticker import MaxNLocator
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs=2, type=Path, metavar="NPZ",
-                        help="Two RR files with identical bias factors, observation and grid")
+                        help="Two RR files with identical bias factors and observations for the selected polarization")
+    parser.add_argument("--polarization", choices=("hh", "vv", "median"), default="hh",
+                        help="HH (default), VV, or the pixelwise median of HH and VV")
     parser.add_argument("--scripts-dir", type=Path,
                         default=Path.home() / "Documents/Codex/Ocean-Rain-LSAR/python/scripts")
     parser.add_argument("--out", type=Path, default=Path("rr_tau_difference.png"))
     parser.add_argument("--block", type=int, default=5)
-    parser.add_argument("--limit", type=float, default=20)
+    parser.add_argument("--limit", type=float,
+                        help="Fixed symmetric color limit in mm/h (default: autoscale both panels)")
     args = parser.parse_args()
-    if args.block < 1 or not np.isfinite(args.limit) or args.limit <= 0:
-        parser.error("Block size and color limit must be positive")
+    if args.block < 1:
+        parser.error("Block size must be positive")
+    if args.limit is not None and (not np.isfinite(args.limit) or args.limit <= 0):
+        parser.error("Color limit must be finite and positive")
     sys.path.insert(0, str(args.scripts_dir.resolve()))
     from estimate_rr_from_observed_over_model_db import db_to_rr_incidence_map, median_rr
     from plot_observed_block30_model_native_vv_hh import block_coords, block_nanmean
@@ -33,8 +39,17 @@ def main():
         lat, lon = short["lat"], short["lon"]
         if min(lat.size, lon.size) < 2 * args.block:
             parser.error("At least two complete blocks are needed per axis")
-        for key in ("lat", "lon", "incidence_deg_map", "incidence_bins_deg", "rr_lookup",
-                    "hh_factor", "vv_factor", "factor_ratio_hh_db", "factor_ratio_vv_db"):
+        channels = ("hh", "vv") if args.polarization == "median" else (args.polarization,)
+        rr_key = f"factor_rr_{args.polarization}"
+        for data in (short, long):
+            if rr_key not in data or any(f"factor_ratio_{pol}_db" not in data for pol in channels):
+                parser.error(f"{args.polarization} rainfall data are missing from an input file.")
+            if "polarizations" in data and not all(pol.upper() in data["polarizations"] for pol in channels):
+                parser.error(f"Both input files must contain the requested {args.polarization} data.")
+        keys = ["lat", "lon", "incidence_deg_map", "incidence_bins_deg", "rr_lookup"]
+        for pol in channels:
+            keys.extend([f"{pol}_factor", f"factor_ratio_{pol}_db"])
+        for key in keys:
             if not np.array_equal(short[key], long[key], equal_nan=True):
                 parser.error(f"Input files differ in {key}. Use the same model and bias factors.")
 
@@ -44,14 +59,32 @@ def main():
         if not np.allclose(reference_lookup, long["ratio_db_lookup"] * (reference_time / times[1])):
             parser.error("The two dB lookups are inconsistent after scaling by tau.")
         rates = []
-        for pol in ("vv", "hh"):
+        for pol in channels:
             rates.append(db_to_rr_incidence_map(
                 short[f"factor_ratio_{pol}_db"], short["rr_lookup"], reference_lookup,
                 short["incidence_bins_deg"], short["incidence_deg_map"],
             ))
-        reference = median_rr(*rates)
-        factors = (float(short["hh_factor"]), float(short["vv_factor"]))
-        maps = [data["factor_rr_median"] - reference for data in (short, long)]
+        reference = median_rr(*rates) if args.polarization == "median" else rates[0]
+        label = "HH/VV median" if args.polarization == "median" else args.polarization.upper()
+        factors = ", ".join(f"{pol.upper()} {short[pol + '_factor'].item():g}" for pol in channels)
+        maps = [data[rr_key] - reference for data in (short, long)]
+
+    # Use the displayed block means, including the extrema of both panels.
+    averages = [block_nanmean(diff, args.block)[0] for diff in maps]
+    extrema = [np.max(np.abs(avg[np.isfinite(avg)])) for avg in averages
+               if np.isfinite(avg).any()]
+    if not extrema:
+        parser.error("No valid rain-rate differences to plot")
+    peak = max(extrema)
+    if args.limit is None:
+        bound = peak if peak > 0 else 1.0
+        ticks = MaxNLocator(nbins=10, symmetric=True).tick_values(-bound, bound)
+        limit = max(bound, ticks[-1])
+        ticks[0], ticks[-1] = -limit, limit
+    else:
+        limit = args.limit
+        ticks = np.linspace(-limit, limit, 11)
+    print(f"Displayed maximum absolute difference: {peak:g} mm/h; color limits: ±{limit:g} mm/h")
 
     lat_b, lon_b = block_coords(lat, args.block), block_coords(lon, args.block)
     dx, dy = abs(lon_b[1] - lon_b[0]), abs(lat_b[1] - lat_b[0])
@@ -60,13 +93,11 @@ def main():
     fig.subplots_adjust(left=.095, right=.875, bottom=.15, top=.81, wspace=.14)
     fig.suptitle(f"Rain-rate difference relative to {reference_time:g} s",
                  x=.095, y=.965, ha="left", fontsize=18, weight="bold")
-    fig.text(.095, .903, f"VV/HH median   ·   Fixed factors: HH {factors[0]:g}, VV {factors[1]:g}",
-             fontsize=11)
+    fig.text(.095, .903, f"{label}   ·   Fixed bias factor: {factors}", fontsize=11)
     cmap = plt.get_cmap("RdBu_r").with_extremes(bad="#d9dde2")
-    norm = TwoSlopeNorm(vmin=-args.limit, vcenter=0, vmax=args.limit)
-    for ax, tau, diff in zip(axes, times, maps):
-        avg = block_nanmean(diff, args.block)[0]
-        print(f"{tau:g} s − {reference_time:g} s: median / p5 / p95 (mm/h)",
+    norm = TwoSlopeNorm(vmin=-limit, vcenter=0, vmax=limit)
+    for ax, tau, diff, avg in zip(axes, times, maps, averages):
+        print(f"{label} | {tau:g} s − {reference_time:g} s: median / p5 / p95 (mm/h)",
               np.nanpercentile(diff, [50, 5, 95]))
         image = ax.imshow(avg, extent=extent, origin="upper" if lat[0] > lat[-1] else "lower",
                           interpolation="none", cmap=cmap, norm=norm,
@@ -78,7 +109,9 @@ def main():
         ax.tick_params(labelsize=9, length=3)
         ax.set_xlabel("Longitude (°E)")
     axes[0].set_ylabel("Latitude (°N)")
-    cb = fig.colorbar(image, cax=fig.add_axes([.906, .18, .019, .60]), extend="both")
+    cb = fig.colorbar(image, cax=fig.add_axes([.906, .18, .019, .60]),
+                      extend="both" if peak > limit else "neither")
+    cb.set_ticks(ticks)
     cb.set_label("Rain-rate difference (mm/h)")
     fig.text(.095, .035, f"{args.block} × {args.block} pixel means   ·   Gray: no valid estimate",
              fontsize=10)
